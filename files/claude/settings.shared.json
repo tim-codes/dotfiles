@@ -343,7 +343,11 @@
       "Bash(gcloud secrets versions access*)",
       "Read(**/.claude.json)",
       "Read(**/.credentials.json)",
-      "Bash(gcloud compute ssh*)"
+      "Bash(gcloud compute ssh*)",
+      "Bash(*pending_deployments*)",
+      "Bash(*deployment_protection_rule*)",
+      "Bash(*approveDeployments*)",
+      "Bash(*rejectDeployments*)"
     ]
   },
   "worktree": {
