@@ -68,6 +68,12 @@ for ctx in personal reserve exxo exxo-personal; do
     # denials); the anchored rule still matches each sub-command after && ; | and env prefixes.
     check "$ctx: no leading-star gcloud compute ssh twin" lacks "$ctx" deny 'Bash(* gcloud compute ssh*)'
     check "$ctx: no leading-star gcloud secrets twin" lacks "$ctx" deny 'Bash(* gcloud secrets versions access*)'
+    # Deployment approval is a human action in the GitHub UI (ENG-762). Plain wildcards, since gh api
+    # takes the path anywhere; this also denies the harmless GET listing, which is accepted.
+    for r in 'Bash(*pending_deployments*)' 'Bash(*deployment_protection_rule*)' \
+             'Bash(*approveDeployments*)' 'Bash(*rejectDeployments*)'; do
+        check "$ctx: deployment approval denied: $r" has "$ctx" deny "$r"
+    done
 done
 # deniedMcpServers lives only in the shared fragment, so the plain deep-merge
 # must carry the whole array into every context (it silences the unauthenticated
