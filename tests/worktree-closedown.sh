@@ -270,5 +270,44 @@ run --dry-run "$P" "$W"; rc=$?
 check "detached dirty refused" test "$rc" = 1
 check "detached dirty: reason given" says "uncommitted or untracked"
 
+
+# 14. --preserved-on-remote: unmerged work kept on origin; both branches stay
+new_repo; git -C "$P" push -q origin "$B"
+run --dry-run --preserved-on-remote "$P" "$B"; rc=$?
+check "preserved: tip == origin/<branch> passes dry run" test "$rc" = 0 || cat "$T/out"
+check "preserved: names the remote ref and sha" says "origin/$B at $(tip)"
+check "preserved dry run: nothing deleted" intact
+run --preserved-on-remote "$P" "$B"; rc=$?
+check "preserved: closes down (exit 0)" test "$rc" = 0 || cat "$T/out"
+check "preserved: worktree removed" test ! -e "$W"
+check "preserved: local branch kept" has_branch
+check "preserved: remote branch kept" test -n "$(git -C "$P" ls-remote --heads origin "$B")"
+
+# tip ahead of the remote: refused
+new_repo; git -C "$P" push -q origin "$B"
+echo more >>"$W/file"; git -C "$W" commit -qam more
+run --preserved-on-remote "$P" "$B"; rc=$?
+check "preserved: tip ahead of remote refused" test "$rc" = 1
+check "preserved ahead: reason given" says "local-only"
+check "preserved ahead: nothing deleted" intact
+
+# no remote branch: refused
+new_repo
+run --preserved-on-remote "$P" "$B"; rc=$?
+check "preserved: no remote branch refused" test "$rc" = 1
+check "preserved no remote: reason given" says "no upstream on origin"
+check "preserved no remote: nothing deleted" intact
+
+# dirty, detached and --landed-via combinations refused
+new_repo; git -C "$P" push -q origin "$B"; echo x >"$W/untracked"
+run --preserved-on-remote "$P" "$B"; rc=$?
+check "preserved: dirty refused" test "$rc" = 1 -a -d "$W"
+rm "$W/untracked"
+run --preserved-on-remote --landed-via 9 "$P" "$B"; rc=$?
+check "preserved + --landed-via is a usage error" test "$rc" = 2
+git -C "$W" checkout -q --detach
+run --preserved-on-remote "$P" "$W"; rc=$?
+check "preserved: detached HEAD refused" test "$rc" = 1 -a -d "$W"
+
 [ "$fail" -eq 0 ] && echo "all worktree-closedown tests passed"
 exit "$fail"

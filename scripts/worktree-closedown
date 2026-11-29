@@ -23,6 +23,17 @@
 #                        fragment may be gone when that commit changed
 #                        CHANGELOG.md. Any other difference refuses and prints
 #                        the files and lines.
+#     --preserved-on-remote
+#                        for unmerged work kept elsewhere (an abandoned
+#                        prototype, a superseded lane): accept when the
+#                        worktree is clean and, after a fetch, the local tip
+#                        equals origin/<branch> (the branch's upstream if it is
+#                        on origin, else origin/<branch>), so nothing is
+#                        local-only. Removes the worktree, relocating
+#                        transcripts as usual, but NEVER deletes a branch: the
+#                        local and the remote branch both stay. Prints the
+#                        remote ref and SHA relied on. Refuses a detached HEAD
+#                        and any combination with --landed-via.
 #
 # <repo-path> is an absolute path inside the repo (primary checkout or any of
 # its worktrees). The second argument is a branch name, or an absolute
@@ -55,18 +66,20 @@
 set -euo pipefail
 
 me=worktree-closedown
-usage() { echo "usage: $me [--dry-run] [--landed-via <PR>] <repo-path> <branch | /abs/worktree-path>" >&2; exit 2; }
+usage() { echo "usage: $me [--dry-run] [--landed-via <PR> | --preserved-on-remote] <repo-path> <branch | /abs/worktree-path>" >&2; exit 2; }
 refuse() { echo "$me: REFUSED: $*" >&2; echo "$me: nothing was deleted" >&2; exit 1; }
 say() { echo "$me: $*"; }
 
 dry=0
 landed_via=""
+keep=0
 args=()
 while [ "$#" -gt 0 ]; do
     a="$1"
     shift
     case "$a" in
         --dry-run | -n) dry=1 ;;
+        --preserved-on-remote) keep=1 ;;
         --landed-via)
             [ "$#" -gt 0 ] || { echo "$me: --landed-via needs a PR number" >&2; usage; }
             landed_via="$1"
@@ -83,6 +96,9 @@ if [ -n "$landed_via" ]; then
         '' | *[!0-9]*) echo "$me: --landed-via takes a PR number, got '$landed_via'" >&2; usage ;;
     esac
 fi
+[ "$keep" -eq 0 ] || [ -z "$landed_via" ] || { echo "$me: --preserved-on-remote and --landed-via cannot be combined" >&2; usage; }
+wtflag="-D"
+[ "$keep" -eq 0 ] || wtflag="--no-delete-branch"
 [ "${#args[@]}" -eq 2 ] || usage
 repo_arg="${args[0]}"
 target="${args[1]}"
@@ -135,6 +151,8 @@ flush
 [ "$W" != "$P" ] || refuse "$W is the primary checkout; only linked worktrees are closed down"
 detached=0
 [ -n "$wt_branch" ] || detached=1
+delb=1
+[ "$detached" -eq 0 ] && [ "$keep" -eq 0 ] || delb=0
 case "$W" in / | "$HOME" | "$HOME/") refuse "refusing to treat $W as a worktree" ;; esac
 branch="$wt_branch"
 
@@ -145,6 +163,7 @@ default="${origin_head#refs/remotes/origin/}"
 say "primary checkout: $P"
 say "worktree:         $W"
 if [ "$detached" -eq 1 ]; then
+    [ "$keep" -eq 0 ] || refuse "--preserved-on-remote needs a branch; $W has a detached HEAD"
     [ -z "$landed_via" ] || refuse "--landed-via needs a branch; $W has a detached HEAD (its commit must simply be in origin/$default)"
     say "branch:           (detached HEAD) (default: $default)"
 else
@@ -176,7 +195,21 @@ fi
 rm_arg="$branch"
 [ "$detached" -eq 0 ] || rm_arg="$W"
 merged_by=""
-if git -C "$P" merge-base --is-ancestor "$tip" "refs/remotes/origin/$default"; then
+if [ "$keep" -eq 1 ]; then
+    # Unmerged work kept elsewhere: the local tip must equal the tip of the
+    # branch's ref on origin (fetched above), so nothing is local-only. Both
+    # branches are kept; only the worktree goes.
+    up="$(git -C "$P" rev-parse --abbrev-ref --symbolic-full-name "refs/heads/$branch@{upstream}" 2>/dev/null || true)"
+    case "$up" in
+        origin/*) remote_ref="refs/remotes/$up" ;;
+        *) remote_ref="refs/remotes/origin/$branch" ;;
+    esac
+    remote_tip="$(git -C "$P" rev-parse --verify --quiet "$remote_ref^{commit}")" ||
+        refuse "--preserved-on-remote: $branch has no upstream on origin and no origin/$branch (nothing preserves it)"
+    [ "$remote_tip" = "$tip" ] ||
+        refuse "--preserved-on-remote: local $branch ($tip) differs from ${remote_ref#refs/remotes/} ($remote_tip): $(git -C "$P" rev-list --count "$remote_tip..$tip") commit(s) are local-only, $(git -C "$P" rev-list --count "$tip..$remote_tip") only on the remote"
+    merged_by="preserved on remote: ${remote_ref#refs/remotes/} at $remote_tip equals the local tip; local and remote branches kept"
+elif git -C "$P" merge-base --is-ancestor "$tip" "refs/remotes/origin/$default"; then
     merged_by="tip $tip is an ancestor of origin/$default"
 elif [ "$detached" -eq 1 ]; then
     refuse "detached HEAD $tip in $W is not in origin/$default (unpushed or unmerged work)"
@@ -323,8 +356,8 @@ printf '%s\n' "$plan" | sed 's/^/    /'
 
 if [ "$dry" -eq 1 ]; then
     say "dry run: would relocate the transcripts above, then run"
-    say "    wt -C $P remove $rm_arg -D -y --foreground"
-    if [ "$detached" -eq 1 ]; then
+    say "    wt -C $P remove $rm_arg $wtflag -y --foreground"
+    if [ "$delb" -eq 0 ]; then
         say "    (fallback if wt refuses for submodules: rm -rf $W; git -C $P worktree prune)"
     else
         say "    (fallback if wt refuses for submodules: rm -rf $W; git -C $P worktree prune; git -C $P branch -D $branch)"
@@ -349,7 +382,7 @@ fi
     refuse "$W became dirty during closedown; transcripts were relocated, worktree left in place"
 
 removed_by=""
-if out="$(wt -C "$P" remove "$rm_arg" -D -y --foreground 2>&1)"; then
+if out="$(wt -C "$P" remove "$rm_arg" $wtflag -y --foreground 2>&1)"; then
     removed_by="wt remove"
 else
     printf '%s\n' "$out" | sed 's/^/    wt: /' >&2
@@ -360,7 +393,7 @@ else
         [ -z "$(git -C "$W" status --porcelain)" ] || refuse "$W became dirty during closedown"
         rm -rf "${W:?}"
         git -C "$P" worktree prune
-        [ "$detached" -eq 1 ] || git -C "$P" branch -D "$branch" >/dev/null
+        [ "$delb" -eq 0 ] || git -C "$P" branch -D "$branch" >/dev/null
         removed_by="rm -rf + git worktree prune (submodule fallback)"
     else
         echo "$me: FAILED: wt remove failed (transcripts were already relocated; worktree left in place)" >&2
@@ -369,7 +402,7 @@ else
 fi
 
 [ ! -e "$W" ] || { echo "$me: FAILED: $W still exists after $removed_by" >&2; exit 1; }
-if [ "$detached" -eq 0 ] && git -C "$P" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
+if [ "$delb" -eq 1 ] && git -C "$P" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
     git -C "$P" branch -D "$branch" >/dev/null
 fi
 
@@ -379,6 +412,8 @@ printf '%s\n' "$relocated" | sed 's/^/    /'
 say "worktree removed: $W ($removed_by)"
 if [ "$detached" -eq 1 ]; then
     say "detached HEAD:    $tip ($merged_by); no branch to delete"
+elif [ "$keep" -eq 1 ]; then
+    say "branch kept:      $branch (at $tip; $merged_by)"
 else
     say "branch deleted:   $branch (was $tip; $merged_by)"
 fi

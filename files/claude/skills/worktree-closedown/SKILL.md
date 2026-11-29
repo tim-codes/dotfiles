@@ -42,7 +42,10 @@ is in `origin/<default>` and either merging the branch into it changes
 nothing or, file by file, every changed file is identical there or has all its
 lines in the landed file with no removed line surviving, a refusal printing the
 differing files and lines), a detached HEAD is accepted when it is an ancestor
-of `origin/<default>` (address it by worktree path), and no claude session is running there; then it relocates the
+of `origin/<default>` (address it by worktree path), `--preserved-on-remote`
+accepts unmerged work kept on origin instead (clean tree, local tip ==
+`origin/<branch>` after a fetch; never with a detached HEAD or `--landed-via`)
+and removes only the worktree, keeping the local and the remote branch, and no claude session is running there; then it relocates the
 transcripts across every context, runs `wt remove <branch> -D -y
 --foreground` (or, when wt refuses for submodules, the `rm -rf` + `prune`
 route of step 6), and prints what it moved and deleted. It never touches a
