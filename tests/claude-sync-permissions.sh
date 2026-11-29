@@ -74,6 +74,12 @@ for ctx in personal reserve exxo exxo-personal; do
              'Bash(*approveDeployments*)' 'Bash(*rejectDeployments*)'; do
         check "$ctx: deployment approval denied: $r" has "$ctx" deny "$r"
     done
+    # Only Tim dispatches exxo-infra's "Apply (org)" workflow, by hand in the GitHub UI.
+    # Command examples: tests/test_org_apply_deny.py.
+    for r in 'Bash(*workflow run*pulumi-up-org.yml*)' 'Bash(*workflow run*Apply (org)*)' \
+             'Bash(*pulumi-up-org.yml/dispatches*)'; do
+        check "$ctx: org apply dispatch denied: $r" has "$ctx" deny "$r"
+    done
 done
 # deniedMcpServers lives only in the shared fragment, so the plain deep-merge
 # must carry the whole array into every context (it silences the unauthenticated

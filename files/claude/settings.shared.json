@@ -347,7 +347,10 @@
       "Bash(*pending_deployments*)",
       "Bash(*deployment_protection_rule*)",
       "Bash(*approveDeployments*)",
-      "Bash(*rejectDeployments*)"
+      "Bash(*rejectDeployments*)",
+      "Bash(*workflow run*pulumi-up-org.yml*)",
+      "Bash(*workflow run*Apply (org)*)",
+      "Bash(*pulumi-up-org.yml/dispatches*)"
     ]
   },
   "worktree": {
