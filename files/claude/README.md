@@ -205,6 +205,17 @@ session means Fable. It is exempt when `CLAUDE_CODE_SUBAGENT_MODEL` is set (the
 exxo-openrouter overlay pins every subagent that way) and fails open on any
 error. Tests: `python3 -I tests/test_claude_agent_model_guard.py`.
 
+A shared PreToolUse hook (matcher `Bash`, `# claude-bounded-watch-guard`) runs
+`scripts/claude-bounded-watch-guard`: a `run_in_background` command that looks
+like a wait (`--watch`, `until`/`while`/`sleep`, `gh run watch`, `gh pr checks`)
+is denied unless it starts with `timeout`/`gtimeout` and at most 60 minutes, so
+a finished subagent cannot be left "waiting on N shells". Foreground commands
+and background non-waits (dev servers) pass. Hooks from settings run inside
+subagents, so the deny reason (which also tells the agent to TaskStop its tasks
+before reporting) reaches them. Claude Code has no `SubagentStop` view of an
+agent's background shells, so the bound is the only mechanical reaper. Tests:
+`bash tests/claude-bounded-watch-guard.sh`.
+
 A second shared PreToolUse hook (matcher `Bash`, `# claude-pr-create-guard`)
 runs `scripts/claude-pr-create-guard`, backing
 `agent-conventions/branches-and-prs.md`: it denies `gh pr create` with a

@@ -146,6 +146,11 @@ task re-invokes you when it exits, so never read its output file in a loop. To
 see each event as it lands, load Monitor first (`ToolSearch` with
 `select:Monitor`) and use it with an until-loop. Subagents follow the same rule.
 
+A background wait must be bounded: start it with `timeout <N>` (at most 60m;
+loops as `timeout 30m bash -c '…'`), or the `claude-bounded-watch-guard` hook
+denies it. Before a subagent's final report it stops (TaskStop) or confirms
+exited every background task it started.
+
 **Why:** Tim, 11 Nov 2026 — a foreground `gh pr checks --watch` held a session
 for nearly nine minutes while his queued question sat unanswered. A CI wait is
 pure latency with nothing to judge until it ends; running it in the background

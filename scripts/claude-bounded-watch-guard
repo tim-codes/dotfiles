@@ -1,0 +1,83 @@
+#!/usr/bin/env -S python3 -I
+"""PreToolUse hook (Bash): a background wait must carry a hard time bound.
+
+A subagent that starts a background watcher (`gh pr checks --watch`, an
+until-loop, `sleep`) and then writes its final report leaves the shell running;
+the agent stays listed as "waiting on N shells" for hours or days and nothing
+reaps it. Prose rules did not stop it, so this makes it impossible: a Bash
+call with run_in_background whose command looks like a wait is denied unless
+it starts with `timeout <N>` (or `gtimeout`) and N is at most 60 minutes. Every
+watcher then dies on its own. The deny reason is read by the model, and it
+carries the corrected form and the stop-your-shells-before-reporting rule.
+
+Not applicable (allowed untouched): foreground commands, and background
+commands that are not waits (a dev server, a build, a tunnel).
+
+`timeout` cannot run shell keywords, so loops go through `bash -c '...'`.
+
+Reads the hook JSON on stdin. A deny is printed as
+hookSpecificOutput.permissionDecision "deny" and exits 0; anything else exits 0
+silently. Fails open on any error: this is a hygiene guard, not a security guard.
+"""
+import json
+import re
+import sys
+
+MAX_SECONDS = 60 * 60
+
+# Looks like a wait: a watch flag, a loop, a sleep, or a CI status poll.
+WAIT = re.compile(
+    r"--watch\b|(?<![\w-])(until|while|sleep)\b|\bgh\s+run\s+watch\b|\bgh\s+pr\s+checks\b"
+)
+# Leading `timeout`/`gtimeout`, after optional VAR=value assignments and options.
+LEAD = re.compile(
+    r"""^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*
+        (?:g?timeout)\s+
+        (?:(?:-[a-zA-Z]\s+\S+|--[a-z-]+(?:=\S+)?|-[a-zA-Z]+)\s+)*   # options
+        (?P<n>\d+(?:\.\d+)?)(?P<u>[smhd]?)\b""",
+    re.VERBOSE,
+)
+UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}
+
+REASON = (
+    "Unbounded background wait denied: a background watcher or poll loop must start "
+    "with `timeout <N>` where N is at most 60m, so it dies on its own and cannot leave "
+    "this agent 'waiting on shells' after you report. Wrap it, e.g. "
+    "`timeout 30m gh pr checks <pr> -R <owner/repo> --watch` or "
+    "`timeout 30m bash -c 'until <condition>; do sleep 30; done'`. "
+    "Also: before your final report, stop every background task you started "
+    "(TaskStop) or confirm it has exited."
+)
+
+
+def should_deny(payload):
+    if not isinstance(payload, dict):
+        return False
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return False
+    if tool_input.get("run_in_background") is not True:
+        return False
+    command = tool_input.get("command")
+    if not isinstance(command, str) or not WAIT.search(command):
+        return False
+    m = LEAD.match(command)
+    if not m:
+        return True
+    return float(m.group("n")) * UNITS[m.group("u")] > MAX_SECONDS
+
+
+def main():
+    try:
+        if should_deny(json.loads(sys.stdin.read())):
+            sys.stdout.write(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": REASON,
+            }}) + "\n")
+    except Exception:  # fail open
+        pass
+
+
+if __name__ == "__main__":
+    main()
