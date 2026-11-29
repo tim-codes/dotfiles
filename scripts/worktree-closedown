@@ -7,16 +7,33 @@
 # worktree without a raw `wt remove -D`, which the auto-mode classifier rightly
 # blocks. The scripted form of the worktree-closedown skill.
 #
-#   worktree-closedown [--dry-run] <repo-path> <branch | /abs/worktree-path>
-#     --dry-run  run every check, say what would happen, change nothing
+#   worktree-closedown [--dry-run] [--landed-via <PR>] <repo-path> <branch | /abs/worktree-path>
+#     --dry-run          run every check, say what would happen, change nothing
+#     --landed-via <PR>  accept the branch as merged when its work landed as
+#                        part of PR <PR> (a combined PR from a different
+#                        branch, squash-merged): <PR> must be MERGED into the
+#                        default branch in this repo, its merge commit must be
+#                        in origin/<default>, and either merging the branch into
+#                        that merge commit changes nothing (git merge-tree), or,
+#                        file by file against the branch's merge-base, each
+#                        file the branch changed is identical there, or every
+#                        line of it is also in the landed file and no line the
+#                        branch removed survives (a combined PR often extends
+#                        the files it combines); a branch-added changelog.d/
+#                        fragment may be gone when that commit changed
+#                        CHANGELOG.md. Any other difference refuses and prints
+#                        the files and lines.
 #
 # <repo-path> is an absolute path inside the repo (primary checkout or any of
 # its worktrees). The second argument is a branch name, or an absolute
-# worktree path (anything starting with /). No ambient cwd is used.
+# worktree path (anything starting with /). No ambient cwd is used. A detached
+# HEAD has no branch, so it is addressed by worktree path only.
 #
 # Refuses (non-zero exit, nothing deleted) at the first failed precondition:
-#   1. the target resolves to a linked worktree on a branch: not the primary
-#      checkout, not a detached HEAD, not the default branch;
+#   1. the target resolves to a linked worktree: not the primary checkout, not
+#      the default branch. A detached HEAD is accepted only when HEAD is an
+#      ancestor of origin/<default> (then there is no branch to check or
+#      delete, and step 4 is that ancestry test);
 #   2. origin/HEAD is set (the default branch is never guessed);
 #   3. the worktree is clean (`git status --porcelain` empty; ignored files
 #      are allowed), and so is every submodule: no status output and no
@@ -24,7 +41,9 @@
 #   4. the branch is merged: after `git fetch origin`, its tip is an ancestor
 #      of origin/<default>, OR (squash merge) a merged GitHub PR for the branch
 #      has a head SHA equal to the local tip or containing it (the tip is an
-#      ancestor of the fetched refs/pull/<n>/head, so nothing is local-only);
+#      ancestor of the fetched refs/pull/<n>/head, so nothing is local-only),
+#      OR (--landed-via) the branch's changes are contained in the merged PR
+#      given;
 #   5. no claude process has its cwd in the worktree, and the transcript
 #      relocation dry run succeeds (worktree-relocate-transcripts -n).
 # Then: relocate transcripts (refuse if that fails), `wt -C <primary> remove
@@ -36,20 +55,34 @@
 set -euo pipefail
 
 me=worktree-closedown
-usage() { echo "usage: $me [--dry-run] <repo-path> <branch | /abs/worktree-path>" >&2; exit 2; }
+usage() { echo "usage: $me [--dry-run] [--landed-via <PR>] <repo-path> <branch | /abs/worktree-path>" >&2; exit 2; }
 refuse() { echo "$me: REFUSED: $*" >&2; echo "$me: nothing was deleted" >&2; exit 1; }
 say() { echo "$me: $*"; }
 
 dry=0
+landed_via=""
 args=()
-for a in "$@"; do
+while [ "$#" -gt 0 ]; do
+    a="$1"
+    shift
     case "$a" in
         --dry-run | -n) dry=1 ;;
+        --landed-via)
+            [ "$#" -gt 0 ] || { echo "$me: --landed-via needs a PR number" >&2; usage; }
+            landed_via="$1"
+            shift
+            ;;
+        --landed-via=*) landed_via="${a#--landed-via=}" ;;
         -h | --help) sed -n '2,/^set -euo/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "$me: unknown option: $a" >&2; usage ;;
         *) args+=("$a") ;;
     esac
 done
+if [ -n "$landed_via" ]; then
+    case "$landed_via" in
+        '' | *[!0-9]*) echo "$me: --landed-via takes a PR number, got '$landed_via'" >&2; usage ;;
+    esac
+fi
 [ "${#args[@]}" -eq 2 ] || usage
 repo_arg="${args[0]}"
 target="${args[1]}"
@@ -100,7 +133,8 @@ flush
 
 [ -n "$W" ] || refuse "no worktree of $P matches '$target'"
 [ "$W" != "$P" ] || refuse "$W is the primary checkout; only linked worktrees are closed down"
-[ -n "$wt_branch" ] || refuse "$W has a detached HEAD; no branch to close down"
+detached=0
+[ -n "$wt_branch" ] || detached=1
 case "$W" in / | "$HOME" | "$HOME/") refuse "refusing to treat $W as a worktree" ;; esac
 branch="$wt_branch"
 
@@ -110,7 +144,12 @@ default="${origin_head#refs/remotes/origin/}"
 [ "$branch" != "$default" ] || refuse "$branch is the default branch"
 say "primary checkout: $P"
 say "worktree:         $W"
-say "branch:           $branch (default: $default)"
+if [ "$detached" -eq 1 ]; then
+    [ -z "$landed_via" ] || refuse "--landed-via needs a branch; $W has a detached HEAD (its commit must simply be in origin/$default)"
+    say "branch:           (detached HEAD) (default: $default)"
+else
+    say "branch:           $branch (default: $default)"
+fi
 
 # --- 2. clean worktree and submodules ----------------------------------------
 dirty="$(git -C "$W" status --porcelain)" || refuse "git status failed in $W"
@@ -125,13 +164,22 @@ $sub"
 fi
 say "ok: worktree and submodules clean"
 
-# --- 3. branch merged ---------------------------------------------------------
+
+# --- 3. merged ---------------------------------------------------------------
 git -C "$P" fetch --quiet origin || refuse "git fetch origin failed in $P"
-tip="$(git -C "$P" rev-parse --verify --quiet "refs/heads/$branch^{commit}")" ||
-    refuse "local branch $branch not found"
+if [ "$detached" -eq 1 ]; then
+    tip="$(git -C "$W" rev-parse --verify --quiet "HEAD^{commit}")" || refuse "cannot resolve HEAD in $W"
+else
+    tip="$(git -C "$P" rev-parse --verify --quiet "refs/heads/$branch^{commit}")" ||
+        refuse "local branch $branch not found"
+fi
+rm_arg="$branch"
+[ "$detached" -eq 0 ] || rm_arg="$W"
 merged_by=""
 if git -C "$P" merge-base --is-ancestor "$tip" "refs/remotes/origin/$default"; then
     merged_by="tip $tip is an ancestor of origin/$default"
+elif [ "$detached" -eq 1 ]; then
+    refuse "detached HEAD $tip in $W is not in origin/$default (unpushed or unmerged work)"
 else
     url="$(git -C "$P" config --get remote.origin.url || true)"
     gh_repo="$(printf '%s\n' "$url" | sed -nE \
@@ -139,6 +187,108 @@ else
         -e 's#^(ssh|https)://([^@/]+@)?github\.com/([^/]+/[^/]+)$#\3#p' | sed 's/\.git$//')"
     [ -n "$gh_repo" ] ||
         refuse "$branch ($tip) is not in origin/$default, and origin ($url) is not GitHub so a squash merge cannot be checked"
+fi
+if [ -z "$merged_by" ] && [ -n "$landed_via" ]; then
+    # The branch's work landed inside another branch's PR (a combined PR,
+    # usually squash-merged, so no commit of the branch survives). Sound test:
+    # the PR is MERGED into the default branch, its merge commit M is in
+    # origin/<default>, and merging the branch into M changes nothing, i.e.
+    # every change the branch made against its merge-base is already in M. A
+    # branch change that M lacks (or that conflicts with M) makes the merge
+    # result differ from M and refuses. Judged against M, not the moving tip of
+    # main, so later work on main cannot fake or hide containment.
+    info="$(gh pr view "$landed_via" -R "$gh_repo" --json state,baseRefName,mergeCommit,url \
+        --jq '[.state, .baseRefName, (.mergeCommit.oid // ""), .url] | @tsv')" ||
+        refuse "gh pr view $landed_via -R $gh_repo failed"
+    IFS=$'\t' read -r pr_state pr_base pr_mc pr_url <<<"$info"
+    [ "$pr_state" = MERGED ] || refuse "--landed-via: PR #$landed_via in $gh_repo is $pr_state, not MERGED"
+    [ "$pr_base" = "$default" ] || refuse "--landed-via: PR #$landed_via merged into $pr_base, not $default"
+    [ -n "$pr_mc" ] || refuse "--landed-via: PR #$landed_via has no merge commit"
+    git -C "$P" cat-file -e "$pr_mc^{commit}" 2>/dev/null ||
+        refuse "--landed-via: merge commit $pr_mc of PR #$landed_via is not in the local clone after fetch"
+    git -C "$P" merge-base --is-ancestor "$pr_mc" "refs/remotes/origin/$default" ||
+        refuse "--landed-via: merge commit $pr_mc of PR #$landed_via is not in origin/$default"
+    # Tier 1, exact: merging the branch into M changes nothing.
+    mt_rc=0
+    mt_out="$(git -C "$P" merge-tree --write-tree "$pr_mc" "$tip" 2>&1)" || mt_rc=$?
+    if [ "$mt_rc" -eq 0 ] && [ "$(printf '%s\n' "$mt_out" | sed -n '1p')" = "$(git -C "$P" rev-parse "$pr_mc^{tree}")" ]; then
+        merged_by="landed via PR #$landed_via $pr_url: merging tip $tip into its merge commit $pr_mc changes nothing"
+    else
+        # Tier 2, per file: a combined PR usually edits the branch's files
+        # further (or adds the same file again from another lane), so a
+        # three-way merge conflicts or differs although the branch's work is in.
+        # For every file the branch changed against its merge-base with
+        # origin/<default>:
+        #   - deleted by the branch: must be absent from M;
+        #   - otherwise identical to M's file, or every line of the branch's
+        #     file (ignoring whitespace and blank lines) is also a line of M's
+        #     file, and no substantive line the branch removed (4+ characters
+        #     trimmed) is still in M's file;
+        #   - a changelog.d/ fragment the branch added may be missing from M
+        #     when M's commit itself changed CHANGELOG.md (release compaction
+        #     consumes fragments).
+        # Line-set containment ignores order and repeats, so each verdict is
+        # printed; any file that fails refuses, with the offending lines.
+        base="$(git -C "$P" merge-base "$tip" "refs/remotes/origin/$default")" ||
+            refuse "--landed-via: no merge-base between $branch and origin/$default"
+        mc_changelog=0
+        git -C "$P" diff --name-only "$pr_mc^" "$pr_mc" -- CHANGELOG.md | grep -q . && mc_changelog=1
+        problems=""
+        notes=""
+        nfiles=0
+        while IFS= read -r -d '' st && IFS= read -r -d '' f; do
+            nfiles=$((nfiles + 1))
+            in_mc=0
+            git -C "$P" cat-file -e "$pr_mc:$f" 2>/dev/null && in_mc=1
+            if [ "$st" = D ]; then
+                [ "$in_mc" -eq 0 ] || problems="$problems
+  $f: deleted by the branch but still present in $pr_mc"
+                continue
+            fi
+            if [ "$in_mc" -eq 0 ]; then
+                case "$f" in
+                    changelog.d/*)
+                        if [ "$st" = A ] && [ "$mc_changelog" -eq 1 ]; then
+                            notes="$notes
+  $f: changelog fragment consumed by the CHANGELOG.md change in $pr_mc"
+                            continue
+                        fi
+                        ;;
+                esac
+                problems="$problems
+  $f: missing from $pr_mc"
+                continue
+            fi
+            b_blob="$(git -C "$P" rev-parse "$tip:$f")"
+            m_blob="$(git -C "$P" rev-parse "$pr_mc:$f")"
+            [ "$b_blob" != "$m_blob" ] || continue
+            extra="$(git -C "$P" diff -U0 -w --ignore-blank-lines "$m_blob" "$b_blob" | awk '/^@@/{h=1;next} h && /^[+]/' | head -5 || true)"
+            if [ -n "$extra" ]; then
+                problems="$problems
+  $f: lines in the branch that $pr_mc lacks:
+$(printf '%s\n' "$extra" | sed 's/^/      /')"
+                continue
+            fi
+            if git -C "$P" cat-file -e "$base:$f" 2>/dev/null; then
+                bs_blob="$(git -C "$P" rev-parse "$base:$f")"
+                gone="$(git -C "$P" diff -U0 -w --ignore-blank-lines "$bs_blob" "$b_blob" | awk '/^@@/{h=1;next} h && /^-/' | sed 's/^-[[:space:]]*//' |
+                    awk 'length($0) >= 4' | head -200 || true)"
+                while IFS= read -r l; do
+                    [ -n "$l" ] || continue
+                    if git -C "$P" cat-file blob "$m_blob" | sed "s/^[[:space:]]*//" | grep -qxF -- "$l"; then
+                        problems="$problems
+  $f: the branch removed a line that $pr_mc still has: $l"
+                        break
+                    fi
+                done <<<"$gone"
+            fi
+        done < <(git -C "$P" diff --no-renames --name-status -z "$base" "$tip")
+        [ -z "$problems" ] || refuse "--landed-via: $branch is not wholly contained in PR #$landed_via's merge commit $pr_mc:$problems"
+        [ "$nfiles" -gt 0 ] || refuse "--landed-via: $branch changes no files against origin/$default; nothing to check against PR #$landed_via"
+        merged_by="landed via PR #$landed_via $pr_url: all $nfiles changed files of tip $tip are contained in $pr_mc (per-file line containment)$notes"
+    fi
+fi
+if [ -z "$merged_by" ]; then
     prs="$(gh pr list -R "$gh_repo" --head "$branch" --state merged --json number,headRefOid,url |
         jq -r '.[] | "\(.headRefOid) \(.number) \(.url)"')" ||
         refuse "gh pr list -R $gh_repo --head $branch --state merged failed"
@@ -173,8 +323,12 @@ printf '%s\n' "$plan" | sed 's/^/    /'
 
 if [ "$dry" -eq 1 ]; then
     say "dry run: would relocate the transcripts above, then run"
-    say "    wt -C $P remove $branch -D -y --foreground"
-    say "    (fallback if wt refuses for submodules: rm -rf $W; git -C $P worktree prune; git -C $P branch -D $branch)"
+    say "    wt -C $P remove $rm_arg -D -y --foreground"
+    if [ "$detached" -eq 1 ]; then
+        say "    (fallback if wt refuses for submodules: rm -rf $W; git -C $P worktree prune)"
+    else
+        say "    (fallback if wt refuses for submodules: rm -rf $W; git -C $P worktree prune; git -C $P branch -D $branch)"
+    fi
     say "dry run: all checks passed, nothing changed"
     exit 0
 fi
@@ -184,13 +338,18 @@ relocated="$("$relocate" "$W" 2>&1)" || refuse "transcript relocation failed:
 $relocated"
 
 # Nothing may have moved while the checks and relocation ran.
-[ "$(git -C "$P" rev-parse --verify --quiet "refs/heads/$branch")" = "$tip" ] ||
-    refuse "$branch moved during closedown (was $tip); transcripts were relocated, worktree left in place"
+if [ "$detached" -eq 1 ]; then
+    now="$(git -C "$W" rev-parse --verify --quiet HEAD || true)"
+else
+    now="$(git -C "$P" rev-parse --verify --quiet "refs/heads/$branch" || true)"
+fi
+[ "$now" = "$tip" ] ||
+    refuse "${branch:-HEAD} moved during closedown (was $tip); transcripts were relocated, worktree left in place"
 [ -z "$(git -C "$W" status --porcelain)" ] ||
     refuse "$W became dirty during closedown; transcripts were relocated, worktree left in place"
 
 removed_by=""
-if out="$(wt -C "$P" remove "$branch" -D -y --foreground 2>&1)"; then
+if out="$(wt -C "$P" remove "$rm_arg" -D -y --foreground 2>&1)"; then
     removed_by="wt remove"
 else
     printf '%s\n' "$out" | sed 's/^/    wt: /' >&2
@@ -201,7 +360,7 @@ else
         [ -z "$(git -C "$W" status --porcelain)" ] || refuse "$W became dirty during closedown"
         rm -rf "${W:?}"
         git -C "$P" worktree prune
-        git -C "$P" branch -D "$branch" >/dev/null
+        [ "$detached" -eq 1 ] || git -C "$P" branch -D "$branch" >/dev/null
         removed_by="rm -rf + git worktree prune (submodule fallback)"
     else
         echo "$me: FAILED: wt remove failed (transcripts were already relocated; worktree left in place)" >&2
@@ -210,7 +369,7 @@ else
 fi
 
 [ ! -e "$W" ] || { echo "$me: FAILED: $W still exists after $removed_by" >&2; exit 1; }
-if git -C "$P" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
+if [ "$detached" -eq 0 ] && git -C "$P" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
     git -C "$P" branch -D "$branch" >/dev/null
 fi
 
@@ -218,5 +377,9 @@ fi
 say "transcripts:"
 printf '%s\n' "$relocated" | sed 's/^/    /'
 say "worktree removed: $W ($removed_by)"
-say "branch deleted:   $branch (was $tip; $merged_by)"
+if [ "$detached" -eq 1 ]; then
+    say "detached HEAD:    $tip ($merged_by); no branch to delete"
+else
+    say "branch deleted:   $branch (was $tip; $merged_by)"
+fi
 say "remotes untouched"

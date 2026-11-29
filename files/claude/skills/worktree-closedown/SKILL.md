@@ -36,7 +36,13 @@ whole skill for a finished branch: it refuses unless the target is a linked
 worktree on a non-default branch, `origin/HEAD` is set, the tree and every
 submodule are clean (no changes, no local-only commits), the branch is merged
 (its tip is in `origin/<default>`, or a merged PR's head SHA equals the local
-tip or contains it, so nothing is local-only), and no claude session is running there; then it relocates the
+tip or contains it, so nothing is local-only; or, with `--landed-via <PR>`,
+the branch's work landed inside that other merged PR: the PR's merge commit
+is in `origin/<default>` and either merging the branch into it changes
+nothing or, file by file, every changed file is identical there or has all its
+lines in the landed file with no removed line surviving, a refusal printing the
+differing files and lines), a detached HEAD is accepted when it is an ancestor
+of `origin/<default>` (address it by worktree path), and no claude session is running there; then it relocates the
 transcripts across every context, runs `wt remove <branch> -D -y
 --foreground` (or, when wt refuses for submodules, the `rm -rf` + `prune`
 route of step 6), and prints what it moved and deleted. It never touches a

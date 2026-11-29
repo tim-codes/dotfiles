@@ -201,5 +201,74 @@ new_repo; merge_ff
 WT_FAIL_SUBMODULE=1 run "$P" "$B"; rc=$?
 check "wt failure without .gitmodules fails, worktree kept" test "$rc" = 1 -a -d "$W"
 
+
+# 12. --landed-via: a combined PR squash-merged from another branch.
+# gh stub answers `pr view` with $GH_VIEW (state, base, merge commit, url).
+land_more() { # $1 = line(s) to leave in main's file instead of / besides the branch's
+    git -C "$P" fetch -q origin; git -C "$P" merge -q --ff-only origin/main
+    printf '%s\n' "$1" >"$P/file"; git -C "$P" commit -qam "combined PR"; git -C "$P" push -q origin main
+    mc="$(git -C "$P" rev-parse HEAD)"
+}
+view() { printf '%s\t%s\t%s\thttps://github.com/tim/fake/pull/9' "$1" "$2" "$3"; }
+stub gh 'echo "$*" >>"$T/gh.log"
+if [ "$1 $2" = "pr view" ]; then printf "%s\n" "${GH_VIEW:-}"; else printf "%s\n" "${GH_JSON:-[]}"; fi'
+
+# 12a. identical squash (tier 1, exact)
+new_repo; merge_squash; mc="$(git -C "$P" ls-remote origin refs/heads/main | cut -f1)"
+GH_VIEW="$(view MERGED main "$mc")" run --dry-run --landed-via 9 "$P" "$B"; rc=$?
+check "landed-via exact squash passes" test "$rc" = 0 || cat "$T/out"
+check "landed-via exact: says changes nothing" says "changes nothing"
+check "landed-via dry run: nothing deleted" intact
+# without the flag the same branch is still refused
+run --dry-run "$P" "$B"; rc=$?
+check "same branch without --landed-via refused" test "$rc" = 1
+
+# 12b. the combined PR extended the branch's file (tier 2, line containment)
+new_repo; merge_squash; land_more "change
+more"
+GH_VIEW="$(view MERGED main "$mc")" run --dry-run --landed-via 9 "$P" "$B"; rc=$?
+check "landed-via superset file passes" test "$rc" = 0 || cat "$T/out"
+check "landed-via superset: says line containment" says "line containment"
+
+# 12c. the combined PR rewrote the branch's line: refuse and show it
+new_repo; merge_squash; land_more "other"
+GH_VIEW="$(view MERGED main "$mc")" run --dry-run --landed-via 9 "$P" "$B"; rc=$?
+check "landed-via differing content refused" test "$rc" = 1
+check "landed-via differing: names the file and line" says "file: lines in the branch"
+check "landed-via differing: nothing deleted" intact
+
+# 12d. PR not merged, wrong base, and a branch commit made after the PR
+new_repo; merge_squash; mc="$(git -C "$P" ls-remote origin refs/heads/main | cut -f1)"
+GH_VIEW="$(view OPEN main "$mc")" run --dry-run --landed-via 9 "$P" "$B"; rc=$?
+check "landed-via open PR refused" test "$rc" = 1
+check "landed-via open PR: reason given" says "not MERGED"
+GH_VIEW="$(view MERGED develop "$mc")" run --dry-run --landed-via 9 "$P" "$B"; rc=$?
+check "landed-via wrong base refused" test "$rc" = 1
+echo later >"$W/later"; git -C "$W" add later; git -C "$W" commit -qm later
+GH_VIEW="$(view MERGED main "$mc")" run --dry-run --landed-via 9 "$P" "$B"; rc=$?
+check "landed-via branch with later work refused" test "$rc" = 1
+check "landed-via later work: names the file" says "later: missing from"
+run --landed-via x "$P" "$B"; rc=$?
+check "landed-via non-numeric is a usage error" test "$rc" = 2
+
+# 13. detached HEAD: allowed when HEAD is in origin/main, refused otherwise
+new_repo; merge_ff
+git -C "$W" checkout -q --detach
+run --dry-run "$P" "$W"; rc=$?
+check "detached HEAD in origin/main passes" test "$rc" = 0 || cat "$T/out"
+run "$P" "$W"; rc=$?
+check "detached HEAD in origin/main closes down" test "$rc" = 0 -a ! -e "$W" || cat "$T/out"
+check "detached: branch of the same name kept" has_branch
+new_repo
+git -C "$W" checkout -q --detach
+run --dry-run "$P" "$W"; rc=$?
+check "detached HEAD not in origin/main refused" test "$rc" = 1
+check "detached unmerged: reason given" says "not in origin/main"
+check "detached unmerged: nothing deleted" test -d "$W"
+echo x >"$W/untracked"
+run --dry-run "$P" "$W"; rc=$?
+check "detached dirty refused" test "$rc" = 1
+check "detached dirty: reason given" says "uncommitted or untracked"
+
 [ "$fail" -eq 0 ] && echo "all worktree-closedown tests passed"
 exit "$fail"
