@@ -48,7 +48,11 @@ loaded skills did not come with you. These are the rules that matter here.
   remote job (`gh pr checks --watch`, `gh run watch`, a poll loop) in the
   background (`run_in_background`, or `Monitor` for per-check events) and
   carry on with other work; act on the completion notice. No foreground
-  waits, no `sleep` polling.
+  waits, no `sleep` polling. Every background wait starts with `timeout <N>`
+  (at most 60m; loops as `timeout 30m bash -c '…'`) or a hook denies it.
+  Before your final report, stop (TaskStop) every background task you
+  started, or confirm it has exited: a leftover shell keeps you listed as
+  "waiting on N shells" indefinitely.
 
 ## Procedure
 
