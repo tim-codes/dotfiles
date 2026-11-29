@@ -208,10 +208,17 @@ error. Tests: `python3 -I tests/test_claude_agent_model_guard.py`.
 A second shared PreToolUse hook (matcher `Bash`, `# claude-pr-create-guard`)
 runs `scripts/claude-pr-create-guard`, backing
 `agent-conventions/branches-and-prs.md`: it denies `gh pr create` with a
-`gaia/*` base or head and `git push` to a `gaia/*` ref, and asks (never denies)
-before a `gh pr create` when the session's GitHub user already has open
-`claude/*` PRs against the same base, listing them. Otherwise it is silent, and
-it fails open on any error, missing `gh` or timeout. It lives in the user
+`gaia/*` base or head and `git push` to a `gaia/*` ref. When the session's
+GitHub user already has open `claude/*` PRs against the same base, it never
+asks the operator (combining PRs is the agent's call, and an `ask` from a
+subagent reached Tim as an approve/deny box): it allows a body carrying a
+`Separate-PR: <one-sentence reason>` line, allows when the branch's changed
+files overlap none of those PRs' files and no side touches a `CHANGELOG.md`,
+and otherwise denies with the overlap and the two ways forward. `allow` is
+returned only for a Bash string that is that one plain `gh pr create`. Decisions
+go to `~/.local/state/claude-pr-guard/decisions.jsonl` (no command text).
+Otherwise it is silent, and it fails open on any error, missing `gh` or timeout
+(when only the overlap check fails, with a note to the agent). It lives in the user
 settings, so only standalone sessions run it: builder-tier and broker-launched
 Gaia sessions start with `--setting-sources project`. Tests:
 `bash tests/claude-pr-create-guard.sh`.
