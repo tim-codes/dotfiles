@@ -271,43 +271,44 @@ check "detached dirty refused" test "$rc" = 1
 check "detached dirty: reason given" says "uncommitted or untracked"
 
 
-# 14. --preserved-on-remote: unmerged work kept on origin; both branches stay
+# 14. --keep-branch: only the worktree goes; both branches stay, any push state
 new_repo; git -C "$P" push -q origin "$B"
-run --dry-run --preserved-on-remote "$P" "$B"; rc=$?
-check "preserved: tip == origin/<branch> passes dry run" test "$rc" = 0 || cat "$T/out"
-check "preserved: names the remote ref and sha" says "origin/$B at $(tip)"
-check "preserved dry run: nothing deleted" intact
-run --preserved-on-remote "$P" "$B"; rc=$?
-check "preserved: closes down (exit 0)" test "$rc" = 0 || cat "$T/out"
-check "preserved: worktree removed" test ! -e "$W"
-check "preserved: local branch kept" has_branch
-check "preserved: remote branch kept" test -n "$(git -C "$P" ls-remote --heads origin "$B")"
+run --dry-run --keep-branch "$P" "$B"; rc=$?
+check "keep-branch: tip == origin passes dry run" test "$rc" = 0 || cat "$T/out"
+check "keep-branch: reports the same tip on origin" says "origin has the same tip"
+check "keep-branch dry run: nothing deleted" intact
+run --keep-branch "$P" "$B"; rc=$?
+check "keep-branch: closes down (exit 0)" test "$rc" = 0 || cat "$T/out"
+check "keep-branch: worktree removed" test ! -e "$W"
+check "keep-branch: local branch kept" has_branch
+check "keep-branch: remote branch kept" test -n "$(git -C "$P" ls-remote --heads origin "$B")"
+check "keep-branch: says branch kept" says "branch kept"
 
-# tip ahead of the remote: refused
+# tip ahead of the remote: accepted, reported as different
 new_repo; git -C "$P" push -q origin "$B"
 echo more >>"$W/file"; git -C "$W" commit -qam more
-run --preserved-on-remote "$P" "$B"; rc=$?
-check "preserved: tip ahead of remote refused" test "$rc" = 1
-check "preserved ahead: reason given" says "local-only"
-check "preserved ahead: nothing deleted" intact
+run --keep-branch "$P" "$B"; rc=$?
+check "keep-branch: tip ahead of remote accepted" test "$rc" = 0 -a ! -e "$W" || cat "$T/out"
+check "keep-branch ahead: reports a different tip" says "DIFFERENT tip"
+check "keep-branch ahead: local branch kept with its commit" has_branch
 
-# no remote branch: refused
+# no remote branch, unmerged: accepted, reported as none
 new_repo
-run --preserved-on-remote "$P" "$B"; rc=$?
-check "preserved: no remote branch refused" test "$rc" = 1
-check "preserved no remote: reason given" says "no upstream on origin"
-check "preserved no remote: nothing deleted" intact
+run --keep-branch "$P" "$B"; rc=$?
+check "keep-branch: no remote accepted" test "$rc" = 0 -a ! -e "$W" || cat "$T/out"
+check "keep-branch no remote: reports none" says "origin has no such branch"
+check "keep-branch no remote: local branch kept" has_branch
 
 # dirty, detached and --landed-via combinations refused
-new_repo; git -C "$P" push -q origin "$B"; echo x >"$W/untracked"
-run --preserved-on-remote "$P" "$B"; rc=$?
-check "preserved: dirty refused" test "$rc" = 1 -a -d "$W"
+new_repo; echo x >"$W/untracked"
+run --keep-branch "$P" "$B"; rc=$?
+check "keep-branch: dirty refused" test "$rc" = 1 -a -d "$W"
 rm "$W/untracked"
-run --preserved-on-remote --landed-via 9 "$P" "$B"; rc=$?
-check "preserved + --landed-via is a usage error" test "$rc" = 2
+run --keep-branch --landed-via 9 "$P" "$B"; rc=$?
+check "keep-branch + --landed-via is a usage error" test "$rc" = 2
 git -C "$W" checkout -q --detach
-run --preserved-on-remote "$P" "$W"; rc=$?
-check "preserved: detached HEAD refused" test "$rc" = 1 -a -d "$W"
+run --keep-branch "$P" "$W"; rc=$?
+check "keep-branch: detached HEAD refused" test "$rc" = 1 -a -d "$W"
 
 [ "$fail" -eq 0 ] && echo "all worktree-closedown tests passed"
 exit "$fail"

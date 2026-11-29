@@ -42,10 +42,7 @@ is in `origin/<default>` and either merging the branch into it changes
 nothing or, file by file, every changed file is identical there or has all its
 lines in the landed file with no removed line surviving, a refusal printing the
 differing files and lines), a detached HEAD is accepted when it is an ancestor
-of `origin/<default>` (address it by worktree path), `--preserved-on-remote`
-accepts unmerged work kept on origin instead (clean tree, local tip ==
-`origin/<branch>` after a fetch; never with a detached HEAD or `--landed-via`)
-and removes only the worktree, keeping the local and the remote branch, and no claude session is running there; then it relocates the
+of `origin/<default>` (address it by worktree path), and no claude session is running there; then it relocates the
 transcripts across every context, runs `wt remove <branch> -D -y
 --foreground` (or, when wt refuses for submodules, the `rm -rf` + `prune`
 route of step 6), and prints what it moved and deleted. It never touches a
@@ -55,6 +52,17 @@ instead of a raw `wt remove` / `git worktree remove`; **when it refuses,
 report the reason, don't force the removal another way** (the refusal is the
 point: dirty, unmerged or in-use). Source: `scripts/worktree-closedown` in
 dotfiles, on PATH via `~/bin`.
+
+**Superseded or abandoned work: `--keep-branch`.** For a worktree whose branch
+is not merged and will not be (an abandoned prototype, a superseded lane),
+`worktree-closedown --keep-branch <repo-path> <branch>` accepts whatever the
+merge or push state: the tree must be clean and HEAD attached, and only the
+worktree is removed (transcripts relocated, `wt remove --no-delete-branch`).
+The local and the remote branch are never deleted, and the branch ref keeps
+every commit, so nothing is lost. It prints the branch, the tip and whether
+origin has the same tip, a different one or none, as information only.
+Deleting the branch later is a separate, deliberate decision. It refuses a
+dirty worktree, a detached HEAD and `--landed-via`.
 
 The rest of this skill is the fallback and recovery path: a branch not yet
 merged that should go anyway (the operator's call), repos without worktrunk,
