@@ -1,6 +1,6 @@
 #!/usr/bin/env -S python3 -I
 """PreToolUse hook (Bash): keep standalone sessions off Gaia's refs and make a
-second PR to the same base a deliberate choice.
+second PR to the same base the agent's own deliberate choice.
 
 Wired in files/claude/settings.shared.json, so it runs only in standalone
 sessions: builder-tier kickoffs and broker-launched Gaia sessions start with
@@ -17,20 +17,50 @@ respected, so `echo "gh pr create"` is not a command):
   branch when no refspec is given)
       -> deny
   gh pr create when the session's GitHub user already has open PRs with
-  claude/* heads against the same base in the same repo
-      -> ask, listing them
+  claude/* heads against the same base in the same repo:
+    the body (--body, or the --body-file) has a line
+    `Separate-PR: <one-sentence reason>`
+      -> allow, logging the reason
+    else this branch's changed files overlap any of those PRs' files, or
+    this branch and one of them both touch a CHANGELOG.md (any path)
+      -> deny, telling the agent to decide: combine into one of them, or
+         add the Separate-PR line and re-run
+    else (no overlap)
+      -> allow, logged
+    the overlap cannot be checked (git and the compare API both fail)
+      -> no decision, with a note to the agent (additionalContext)
   anything else
       -> no output (no decision; the normal permission flow continues)
 
+It never returns `ask`: whether to combine PRs is the agent's judgement, not a
+permission question for the operator, and an `ask` from a subagent reaches the
+operator as an approve/deny box. `allow` is returned only when the whole Bash
+string is that one `gh pr create`, starting with the literal word `gh`, with no
+shell metacharacter outside quotes (; & | < > ( ) # newline backslash) and no
+`$` or backtick anywhere, so it can never approve anything else riding on the
+same command; otherwise the allow becomes no decision and the normal
+permission flow runs. The deny checks still match any path ending in /gh.
+
+Known limit: `gh pr list --json files` returns a capped number of files per PR
+(about 100, a GraphQL page), so on a larger PR an overlap can be missed and the
+PR allowed. That fails open, which is acceptable for a nudge.
+
 The repo comes from -R/--repo or the cwd's origin remote, the base from
--B/--base or origin/HEAD. One `gh pr list` call per gh pr create (a second,
-`gh repo view`, only when -R names another repo and no --base is given); no gh
-call at all for any other command. Fails open: any parse error, missing gh,
-network failure or timeout gives no output and exit 0.
+-B/--base or origin/HEAD. One `gh pr list` call per gh pr create, with each
+PR's files (a second, `gh repo view`, only when -R names another repo and no
+--base is given; a third, the compare API, only when the branch's own changed
+files cannot be read from the local clone); no gh call at all for any other
+command. Fails open: any parse error, missing gh, network failure or timeout
+gives no decision and exit 0.
+
+Decisions on a second PR are appended to a JSON-lines log (repo, base, head,
+decision, rule, PR numbers, the Separate-PR reason; never the command text):
+$CLAUDE_PR_GUARD_LOG, default ~/.local/state/claude-pr-guard/decisions.jsonl.
 
 Optional tuning: CLAUDE_PR_GUARD_TIMEOUT_S, the timeout for each gh call
 (default 5 seconds).
 """
+import datetime
 import json
 import os
 import re
@@ -44,6 +74,9 @@ DENY_REASON = ("gaia/* belongs to Gaia. Standalone work goes on claude/<topic>. 
                "See " + CONVENTION + ".")
 OPERATORS = {";", "&&", "||", "|", "&", "|&", "\n", "(", ")"}
 LIST_LIMIT = 5
+OVERLAP_LIMIT = 8
+SEPARATE_RE = re.compile(r"^[ \t>*-]*Separate-PR:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
+SEPARATE_MIN_CHARS = 10
 
 # gh pr create options that take a value (from `gh pr create --help`, gh 2.102).
 GH_CREATE_VALUE_OPTS = {
@@ -85,6 +118,9 @@ def simple_commands(text):
     lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()\n")
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
+    # bash starts a comment only at a word start; shlex would also cut at a
+    # mid-word `#` (`x#; cmd`) and hide what follows, so it gets no comments.
+    lex.commenters = ""
     cmds, cur = [], []
     for tok in lex:
         if tok in OPERATORS or (tok and set(tok) <= set(";&|()\n")):
@@ -163,7 +199,8 @@ def parse_pr_create(args):
         if hit:
             name, value, i = hit
             key = {"-B": "base", "--base": "base", "-H": "head", "--head": "head",
-                   "-R": "repo", "--repo": "repo"}.get(name)
+                   "-R": "repo", "--repo": "repo", "-b": "body", "--body": "body",
+                   "-F": "body_file", "--body-file": "body_file"}.get(name)
             if key:
                 opts[key] = value
             continue
@@ -171,8 +208,61 @@ def parse_pr_create(args):
     return opts
 
 
-def check_pr_create(args, cwd):
-    """('deny', reason) | ('ask', reason) | None."""
+def separate_pr_reason(opts, cwd):
+    """The `Separate-PR:` reason from --body or --body-file, or None."""
+    body = opts.get("body") or ""
+    path = opts.get("body_file")
+    if path and path != "-":
+        try:
+            with open(os.path.join(cwd or ".", os.path.expanduser(path)),
+                      encoding="utf-8", errors="replace") as f:
+                body += "\n" + f.read(65536)
+        except OSError:
+            pass
+    for m in SEPARATE_RE.finditer(body):
+        reason = m.group(1).strip()
+        if len(reason) >= SEPARATE_MIN_CHARS and not reason.startswith("<"):
+            return reason
+    return None
+
+
+def branch_files(cwd, repo, local_repo, base, head, t):
+    """This branch's changed paths against base, or None if unknown."""
+    if repo == local_repo and head:
+        for ref in (head, "origin/" + head):
+            out = run(["git", "-C", cwd or ".", "diff", "--name-only",
+                       f"origin/{base}...{ref}", "--"], None, 2)
+            if out is not None:
+                return [l for l in out.splitlines() if l]
+    if not head:
+        return None
+    out = run(["gh", "api", f"repos/{repo}/compare/{base}...{head}",
+               "--jq", ".files[].filename"], cwd, t)
+    return None if out is None else [l for l in out.splitlines() if l]
+
+
+def is_changelog(path):
+    return os.path.basename(path).lower() == "changelog.md"
+
+
+def log_decision(entry):
+    path = os.environ.get("CLAUDE_PR_GUARD_LOG") or os.path.expanduser(
+        "~/.local/state/claude-pr-guard/decisions.jsonl")
+    entry = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+             **entry}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError as e:  # the log is a record, not a gate: warn and carry on
+        sys.stderr.write(f"claude-pr-create-guard: could not write {path}: {e}\n")
+
+
+def check_pr_create(args, cwd, solo):
+    """('deny'|'allow', reason) | ('note', context) | None.
+
+    solo: the Bash string is this one plain command, so an allow is safe to
+    return; otherwise an allow becomes None (the normal permission flow)."""
     opts = parse_pr_create(args)
     head = opts.get("head")
     if head and ":" in head:
@@ -200,7 +290,8 @@ def check_pr_create(args, cwd):
         return None
 
     out = run(["gh", "pr", "list", "-R", repo, "--author", "@me", "--state", "open",
-               "--base", base, "--limit", "50", "--json", "number,title,headRefName"], cwd, t)
+               "--base", base, "--limit", "50", "--json", "number,title,headRefName,files"],
+              cwd, t)
     if out is None:
         return None
     prs = [p for p in json.loads(out)
@@ -209,19 +300,66 @@ def check_pr_create(args, cwd):
            and p.get("headRefName") != head]
     if not prs:
         return None
+    numbers = [p.get("number") for p in prs]
+    record = {"repo": repo, "base": base, "head": head, "prs": numbers}
+
+    allow_as = "allow" if solo else "none"
+    separate = separate_pr_reason(opts, cwd)
+    if separate:
+        log_decision({**record, "decision": allow_as, "rule": "separate-pr",
+                      "separate_pr": separate})
+        return ("allow", f"Separate PR declared: {separate}") if solo else None
+
+    mine = branch_files(cwd, repo, local_repo, base, head, t)
+    if mine is None:
+        log_decision({**record, "decision": "none", "rule": "overlap-unknown"})
+        return ("note", f"claude-pr-create-guard could not check file overlap between "
+                        f"this branch and your open PRs against `{base}` in {repo} "
+                        f"(#{', #'.join(str(n) for n in numbers)}); proceeding without a "
+                        f"decision. Combine into one of them if they touch the same files "
+                        f"({CONVENTION}).")
+
+    mine_set = set(mine)
+    my_changelogs = sorted(f for f in mine if is_changelog(f))
+    clashes = []
+    for p in prs:
+        theirs = {str(f.get("path", "")) for f in (p.get("files") or []) if isinstance(f, dict)}
+        for f in sorted(mine_set & theirs):
+            clashes.append(f"{f} (#{p.get('number')})")
+        # Both sides touching a CHANGELOG.md (any path) conflict in practice;
+        # the same path is already in the intersection above.
+        their_changelogs = sorted(x for x in theirs - mine_set if is_changelog(x))
+        if my_changelogs and their_changelogs:
+            clashes.append(f"CHANGELOG.md: this branch changes {', '.join(my_changelogs)}, "
+                           f"#{p.get('number')} changes {', '.join(their_changelogs)}")
+    if not clashes:
+        log_decision({**record, "decision": allow_as, "rule": "no-overlap"})
+        if not solo:
+            return None
+        return ("allow", f"No file or CHANGELOG.md overlap with open PRs "
+                         f"#{', #'.join(str(n) for n in numbers)}.")
+
     shown = []
     for p in prs[:LIST_LIMIT]:
         title = str(p.get("title", ""))
         title = title if len(title) <= 60 else title[:57] + "..."
         shown.append(f"#{p.get('number')} \"{title}\" ({p.get('headRefName')})")
     more = f", and {len(prs) - LIST_LIMIT} more" if len(prs) > LIST_LIMIT else ""
+    clash_text = "; ".join(clashes[:OVERLAP_LIMIT])
+    if len(clashes) > OVERLAP_LIMIT:
+        clash_text += f"; and {len(clashes) - OVERLAP_LIMIT} more"
     n = len(prs)
     noun = "PR" if n == 1 else "PRs"
     reason = (f"You already have {n} open {noun} against `{base}` in {repo}: "
-              f"{'; '.join(shown)}{more}. Each PR to `{base}` runs the repo's PR checks "
-              f"on every push. Combine this into one of them, or continue with a "
-              f"separate PR? ({CONVENTION})")
-    return ("ask", reason)
+              f"{'; '.join(shown)}{more}. Overlap: {clash_text}. Each PR to `{base}` runs "
+              f"the repo's PR checks and they will conflict. Decide this yourself; do not "
+              f"ask the operator: either combine this work into one of those PRs (commit "
+              f"to its branch), or keep a separate PR by adding a line "
+              f"`Separate-PR: <one-sentence reason>` to the --body or --body-file and "
+              f"re-running the same gh pr create. ({CONVENTION})")
+    log_decision({**record, "decision": "deny", "rule": "overlap",
+                  "overlap": clashes[:OVERLAP_LIMIT]})
+    return ("deny", reason)
 
 
 def check_push(args, cwd):
@@ -270,9 +408,49 @@ def check_git(args, cwd):
     return None
 
 
+UNQUOTED_META = set(";&|<>()#\n\\")
+
+
+def has_shell_meta(command):
+    """True if the string has any shell metacharacter outside quotes, or any
+    `$` or backtick at all (they expand inside double quotes too). Single
+    quotes are fully literal; double quotes are literal except `$`, backtick
+    and backslash."""
+    if "$" in command or "`" in command:
+        return True
+    quote = None
+    for c in command:
+        if quote == "'":
+            if c == "'":
+                quote = None
+        elif quote == '"':
+            if c == "\\":
+                return True
+            if c == '"':
+                quote = None
+        elif c in ("'", '"'):
+            quote = c
+        elif c in UNQUOTED_META:
+            return True
+    return quote is not None
+
+
+def is_solo(command, cmds):
+    """True when the Bash string is exactly one plain `gh pr create`: the
+    literal word `gh` (not a path ending in /gh), no list, pipe, comment,
+    substitution, expansion, redirection, escape, env prefix or wrapper.
+    Only then may the guard return allow."""
+    if has_shell_meta(command) or len(cmds) != 1:
+        return False
+    words = cmds[0]
+    return words[:3] == ["gh", "pr", "create"]
+
+
 def decide(command, cwd):
     decisions = []
-    for words in simple_commands(command):
+    cmds = simple_commands(command)
+    solo = is_solo(command, cmds)
+    for words in cmds:
         words = strip_prefix(words)
         if not words:
             continue
@@ -280,7 +458,7 @@ def decide(command, cwd):
             cwd = os.path.join(cwd or ".", os.path.expanduser(words[1]))
             continue
         if tool_is(words[0], "gh") and words[1:3] == ["pr", "create"]:
-            d = check_pr_create(words[3:], cwd)
+            d = check_pr_create(words[3:], cwd, solo)
         elif tool_is(words[0], "git"):
             d = check_git(words[1:], cwd)
         else:
@@ -301,7 +479,12 @@ def main():
         if not isinstance(command, str) or not re.search(r"\b(gh|git)\b", command):
             return
         d = decide(command, payload.get("cwd") or os.getcwd())
-        if d:
+        if d and d[0] == "note":
+            sys.stdout.write(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "additionalContext": d[1],
+            }}) + "\n")
+        elif d and d[0] in ("deny", "allow"):
             sys.stdout.write(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": d[0],
