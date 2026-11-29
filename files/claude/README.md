@@ -213,9 +213,11 @@ GitHub user already has open `claude/*` PRs against the same base, it never
 asks the operator (combining PRs is the agent's call, and an `ask` from a
 subagent reached Tim as an approve/deny box): it allows a body carrying a
 `Separate-PR: <one-sentence reason>` line, allows when the branch's changed
-files overlap none of those PRs' files and no side touches a `CHANGELOG.md`,
-and otherwise denies with the overlap and the two ways forward. `allow` is
-returned only for a Bash string that is that one plain `gh pr create`. Decisions
+files overlap none of those PRs' files and they don't both touch a
+`CHANGELOG.md` (any path), and otherwise denies with the overlap and the two
+ways forward. `allow` is returned only for a Bash string that is that one plain
+`gh pr create` (the literal word `gh`, no unquoted shell metacharacter or `#`,
+no `$` or backtick). Decisions
 go to `~/.local/state/claude-pr-guard/decisions.jsonl` (no command text).
 Otherwise it is silent, and it fails open on any error, missing `gh` or timeout
 (when only the overlap check fails, with a note to the agent). It lives in the user

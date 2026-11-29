@@ -160,9 +160,10 @@ expect deny "$R" 'gh pr create -R acme/widgets --fill' '-R matching the cwd remo
 expect deny "$R" 'gh pr create -R https://github.com/acme/widgets --fill' '-R as a URL'
 expect deny "$R" "gh pr create --base main --body-file $T/body-plain.md" 'body file without Separate-PR'
 expect deny "$R" "gh pr create --base main --body 'Separate-PR:'" 'empty Separate-PR reason'
-FAKE_GH_PRS="$T/changelog.json" expect deny "$R" 'gh pr create --base main --fill' 'an open PR touches a CHANGELOG.md'
+FAKE_GH_PRS="$T/changelog.json" expect deny "$T/notes" 'gh pr create --base main --fill' 'both sides touch a CHANGELOG.md (different paths)'
 grep -q 'CHANGELOG.md' "$T/last" && ok "changelog deny names CHANGELOG.md" || bad "changelog reason: $(cat "$T/last")"
-FAKE_GH_PRS="$T/disjoint.json" expect deny "$T/notes" 'gh pr create --base main --fill' 'this branch touches CHANGELOG.md'
+FAKE_GH_PRS="$T/changelog.json" expect allow "$R" 'gh pr create --base main --fill' 'only an open PR touches a CHANGELOG.md: no conflict'
+FAKE_GH_PRS="$T/disjoint.json" expect allow "$T/notes" 'gh pr create --base main --fill' 'only this branch touches CHANGELOG.md: no conflict'
 FAKE_GH_COMPARE="$T/compare-overlap.txt" expect deny "$T" 'gh pr create -R acme/gadgets --head claude/topic --fill' '-R elsewhere: overlap from the compare API'
 grep -q 'repo view acme/gadgets' "$FAKE_GH_LOG" && ok "-R elsewhere looks up the default branch" || bad "no repo view: $(cat "$FAKE_GH_LOG")"
 grep -q 'pr list -R acme/gadgets' "$FAKE_GH_LOG" && ok "-R elsewhere lists that repo's PRs" || bad "pr list repo: $(cat "$FAKE_GH_LOG")"
@@ -190,6 +191,14 @@ FAKE_GH_PRS="$T/disjoint.json" expect silent "$R" 'git status; gh pr create --ba
 expect silent "$R" "FOO=1 gh pr create --base main --body-file $T/body-separate.md" 'env prefix: normal flow'
 expect silent "$R" "gh pr create --base main --body-file $T/body-separate.md >$T/out" 'redirection: normal flow'
 expect silent "$R" "gh pr create --base main --title \"\$(id)\" --body-file $T/body-separate.md" 'command substitution: normal flow'
+expect silent "$R" "gh pr create --base main --body-file $T/body-separate.md --title x#; rm -rf $T/nothing" 'mid-word # then ; (not a comment to bash): normal flow'
+expect silent "$R" "gh pr create --base main --body-file $T/body-separate.md --title x#
+rm -rf $T/nothing" 'mid-word # then a newline: normal flow'
+expect silent "$R" "gh pr create --base main --body-file $T/body-separate.md # trailing comment" 'any # at all: normal flow'
+expect silent "$R" "./gh pr create --base main --body-file $T/body-separate.md" './gh is not gh: normal flow'
+expect silent "$R" "/tmp/x/gh pr create --base main --body-file $T/body-separate.md" 'a path to another gh: normal flow'
+expect deny "$R" "gh pr create --base main --body-file $T/body-separate.md --title x#; git push origin HEAD:gaia/x" 'a gaia push after x#; is still seen'
+expect deny "$R" './gh pr create --base gaia/t' 'the gaia deny still matches a path to gh'
 expect allow "$R" "gh pr create --base main --body 'a -> b
 
 Separate-PR: quoted arrows are not redirection.'" 'quoted > in the body is still a plain command'

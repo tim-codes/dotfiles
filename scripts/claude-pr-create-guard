@@ -22,7 +22,7 @@ respected, so `echo "gh pr create"` is not a command):
     `Separate-PR: <one-sentence reason>`
       -> allow, logging the reason
     else this branch's changed files overlap any of those PRs' files, or
-    this branch or any of them touches a CHANGELOG.md
+    this branch and one of them both touch a CHANGELOG.md (any path)
       -> deny, telling the agent to decide: combine into one of them, or
          add the Separate-PR line and re-run
     else (no overlap)
@@ -35,9 +35,15 @@ respected, so `echo "gh pr create"` is not a command):
 It never returns `ask`: whether to combine PRs is the agent's judgement, not a
 permission question for the operator, and an `ask` from a subagent reaches the
 operator as an approve/deny box. `allow` is returned only when the whole Bash
-string is that one `gh pr create` (no list, pipe, env prefix or wrapper), so it
-can never approve anything else riding on the same command; otherwise the
-allow becomes no decision and the normal permission flow runs.
+string is that one `gh pr create`, starting with the literal word `gh`, with no
+shell metacharacter outside quotes (; & | < > ( ) # newline backslash) and no
+`$` or backtick anywhere, so it can never approve anything else riding on the
+same command; otherwise the allow becomes no decision and the normal
+permission flow runs. The deny checks still match any path ending in /gh.
+
+Known limit: `gh pr list --json files` returns a capped number of files per PR
+(about 100, a GraphQL page), so on a larger PR an overlap can be missed and the
+PR allowed. That fails open, which is acceptable for a nudge.
 
 The repo comes from -R/--repo or the cwd's origin remote, the base from
 -B/--base or origin/HEAD. One `gh pr list` call per gh pr create, with each
@@ -112,6 +118,9 @@ def simple_commands(text):
     lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()\n")
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
+    # bash starts a comment only at a word start; shlex would also cut at a
+    # mid-word `#` (`x#; cmd`) and hide what follows, so it gets no comments.
+    lex.commenters = ""
     cmds, cur = [], []
     for tok in lex:
         if tok in OPERATORS or (tok and set(tok) <= set(";&|()\n")):
@@ -311,15 +320,18 @@ def check_pr_create(args, cwd, solo):
                         f"({CONVENTION}).")
 
     mine_set = set(mine)
+    my_changelogs = sorted(f for f in mine if is_changelog(f))
     clashes = []
-    if any(is_changelog(f) for f in mine):
-        clashes.append("this branch changes a CHANGELOG.md")
     for p in prs:
         theirs = {str(f.get("path", "")) for f in (p.get("files") or []) if isinstance(f, dict)}
         for f in sorted(mine_set & theirs):
             clashes.append(f"{f} (#{p.get('number')})")
-        for f in sorted(x for x in theirs - mine_set if is_changelog(x)):
-            clashes.append(f"#{p.get('number')} changes {f}")
+        # Both sides touching a CHANGELOG.md (any path) conflict in practice;
+        # the same path is already in the intersection above.
+        their_changelogs = sorted(x for x in theirs - mine_set if is_changelog(x))
+        if my_changelogs and their_changelogs:
+            clashes.append(f"CHANGELOG.md: this branch changes {', '.join(my_changelogs)}, "
+                           f"#{p.get('number')} changes {', '.join(their_changelogs)}")
     if not clashes:
         log_decision({**record, "decision": allow_as, "rule": "no-overlap"})
         if not solo:
@@ -396,17 +408,42 @@ def check_git(args, cwd):
     return None
 
 
+UNQUOTED_META = set(";&|<>()#\n\\")
+
+
+def has_shell_meta(command):
+    """True if the string has any shell metacharacter outside quotes, or any
+    `$` or backtick at all (they expand inside double quotes too). Single
+    quotes are fully literal; double quotes are literal except `$`, backtick
+    and backslash."""
+    if "$" in command or "`" in command:
+        return True
+    quote = None
+    for c in command:
+        if quote == "'":
+            if c == "'":
+                quote = None
+        elif quote == '"':
+            if c == "\\":
+                return True
+            if c == '"':
+                quote = None
+        elif c in ("'", '"'):
+            quote = c
+        elif c in UNQUOTED_META:
+            return True
+    return quote is not None
+
+
 def is_solo(command, cmds):
-    """True when the Bash string is one plain command: no list, pipe,
-    substitution, redirection, env prefix or wrapper in front of it."""
-    if len(cmds) != 1 or strip_prefix(cmds[0]) != cmds[0]:
+    """True when the Bash string is exactly one plain `gh pr create`: the
+    literal word `gh` (not a path ending in /gh), no list, pipe, comment,
+    substitution, expansion, redirection, escape, env prefix or wrapper.
+    Only then may the guard return allow."""
+    if has_shell_meta(command) or len(cmds) != 1:
         return False
-    if "`" in command or "$(" in command:  # substitution, even inside double quotes
-        return False
-    lex = shlex.shlex(command, posix=True, punctuation_chars=";&|()<>\n")
-    lex.whitespace = " \t\r"
-    lex.whitespace_split = True
-    return not any(set(tok) & set("<>") and set(tok) <= set(";&|()<>\n") for tok in lex)
+    words = cmds[0]
+    return words[:3] == ["gh", "pr", "create"]
 
 
 def decide(command, cwd):
