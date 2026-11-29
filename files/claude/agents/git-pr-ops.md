@@ -74,6 +74,11 @@ loaded skills did not come with you. These are the rules that matter here.
   For anything it doesn't cover, load and follow the `worktree-closedown`
   skill (it relocates Claude transcripts first). Never `git worktree remove` directly
   and never accept Claude Code's own "clean up the worktree?" offer.
+- GitHub reads: put query parameters in the URL (`gh api
+  'repos/o/r/commits?per_page=1'`); never `-f`, `-F`, `-X` or `--method` on a
+  read (`-f` turns `gh api` into a POST, which trips the ask rules). Prefer
+  `gh pr view --json … --jq` or `agent-tooling gh pr-status`, and keep commands
+  short, not long `;` chains.
 - Anything destructive that the brief didn't name (deleting branches,
   resetting, rebasing shared branches) — stop and report instead.
 
