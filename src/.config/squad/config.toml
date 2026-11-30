@@ -263,6 +263,14 @@ results_bucket = "exxo-ci-results"
 token_kms_key = "projects/exxo-internal/locations/europe-west2/keyRings/gaia-checkout/cryptoKeys/gaia-checkout"
 member_token_audience = "https://iam.googleapis.com/projects/695509523857/locations/global/workloadIdentityPools/fleet-members/providers/home-k3s"
 
+# Right-sized medium verification pod (Tim, 30 Nov 2026: "Measure, then right-size"). kubectl top on the
+# h2gc-portal Gaia suites, 30 Nov: peak memory lint 4.5Gi, unit-portal 4.4Gi, the rest 0.7-2.7Gi; peak cpu lint 4.0
+# (at the 4-core limit), the rest 1.3-2.5. The default medium (3500m / 12288Mi) plus the sidecar requests ~3.6 cpu,
+# which fits only magni-2 and odin at home. 3300m still rounds up to a 4-core limit (cpu_limit_cores), so GAIA_CPUS
+# stays 4, and the effective request ~3.4 fits magni-1, magni-2, modi-1 and odin. 8Gi holds the 4.5Gi peak with headroom.
+# Not in BROKER_RELOAD_KEYS: takes effect at the next broker restart.
+sizes.medium = { cpu_m = 3300, memory_mi = 8192 }
+
 # The read-only monitor feeds (v0.7.9 Phase 2), needing the `monitor` watcher above. Enabled 23 Nov 2026 (Tim).
 # Clusters, identity (gaia-monitor@exxo-internal), project and region keep their defaults; the GKE kubeconfigs
 # are ~/.config/squad/kube/{ci-runners,fleet-hub}.yaml (exxo-infra docs/gaia-monitor-access.md). The home
