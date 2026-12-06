@@ -36,6 +36,7 @@ echo '{"permissions":{"deny":["Bash(op read*)"]},"env":{"GAIA_TIER":"builder"}}'
 EOF2
 chmod +x "$BIN/claude" "$BIN/squad"
 export CLAUDE_KICKOFF_CONTEXTS="$SRC_REPO/src/.config/claude-kickoff/contexts.toml"
+export CLAUDE_SESSION_ENV_LIST="$SRC_REPO/src/.config/claude-kickoff/session-env.list"
 unset CLAUDE_KICKOFF_NO_TRUST_CHECK GAIA_CONFIG
 jq -n --arg w "$W" '{projects: {($w): {hasTrustDialogAccepted: true}}}' >"$CFG/.claude.json"
 mkdir -p "$FAKE/.claude-exxo-openrouter"

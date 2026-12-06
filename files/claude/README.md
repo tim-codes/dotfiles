@@ -305,6 +305,43 @@ deliberate: no conflation of the subscriptions on the Anthropic backend side
 `resume_group` for reserve is its own). First use needs a one-time `/login`
 with the reserve account.
 
+## Per-session environment is scrubbed (6 Dec 2026)
+
+Claude Code exports variables describing *one running session* into every
+command it runs: `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`,
+`CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`,
+`CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_SOCKET`,
+`CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_PID` and friends. A `claude` that inherits
+them believes it is a headless child of the session that exported them: it
+reports `sdk-cli`, is marked unattended and stops offering first-party
+interactive tools (the Claude Design `claude-artifacts` tools among them), and
+the other session's messaging token is exposed to it.
+
+On 6 Dec 2026 a tmux server was (re)started at 07:09:57 UTC by a process
+running inside a headless child session. tmux copied that environment into its
+global environment, so every pane, and every `claude` launched in one, inherited
+it. The fix is a scrub at each point the environment can cross:
+
+- **One canonical list**: `src/.config/claude-kickoff/session-env.list`
+  (stowed to `~/.config/claude-kickoff/`). Only per-session variables belong
+  there; setting-like ones (`CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_ENABLE_TODO_TOOLS`,
+  `CLAUDE_REAUTH_TTL_HOURS`, `ENABLE_LSP_TOOL`) must not be added.
+- **Wrappers** (`claude`, `claude-reserve`, `claude-exxo*`, `claude-default`; zsh
+  in `src/.zshrc`, fish in `functions/__claude_ctx.fish`) and
+  **`scripts/claude-kickoff`** (new and `--resume`) read that list and unset every
+  name for the launched process only. A missing list is an error, never a launch
+  with the leak (`CLAUDE_SESSION_ENV_LIST` overrides the path, for tests).
+- **tmux**: `src/.tmux.conf` runs `set-environment -gu <name>` for each name as
+  the server reads its config at start-up, so a server started from a polluted
+  environment cleans its own global environment. `tests/claude-session-env.sh`
+  keeps the config in step with the list.
+
+Quick diagnosis: `tmux show-environment -g | grep CLAUDE_CODE_ENTRYPOINT`
+printing `sdk-cli` means the server inherited a Claude session's environment.
+Merging this does not clean a running server or running shells: clear the names
+from the live global environment (`tmux set-environment -gu <name>`) and restart
+the sessions started since.
+
 ## Changing model / effort — use the flags, not the slash commands
 
 The baseline pins `model: opus` (the alias tracks the current Opus, 5.5 as of 2026-09-27; previously `fable`) and `effortLevel: medium` — the orchestrator tier; subagents get models per the CLAUDE.md.shared orchestrator/subagent policy. Both are *defaults

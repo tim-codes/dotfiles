@@ -1,0 +1,29 @@
+# Variables Claude Code exports into the environment of every command it runs,
+# each describing ONE running session (its identity, parent link, messaging
+# channel). None may reach another session: a `claude` that inherits them
+# believes it is a headless child of the session that exported them (it then
+# withholds first-party interactive tools) and can reach that session's
+# messaging socket with its token.
+#
+# The one canonical list. Read at launch by the claude* wrappers (zsh:
+# src/.zshrc, fish: functions/__claude_ctx.fish) and scripts/claude-kickoff,
+# which unset every name for the launched process; src/.tmux.conf removes the
+# same names from the tmux global environment (a drift test keeps it in step:
+# tests/claude-session-env.sh). One name per line; `#` starts a comment.
+#
+# Only per-session variables belong here. Setting-like variables
+# (CLAUDE_CONFIG_DIR, CLAUDE_CODE_ENABLE_TODO_TOOLS, CLAUDE_REAUTH_TTL_HOURS,
+# ENABLE_LSP_TOOL, ...) are configuration the operator chooses and must stay.
+CLAUDECODE
+CLAUDE_CODE_ENTRYPOINT
+CLAUDE_CODE_CHILD_SESSION
+CLAUDE_CODE_CHILD_NOTES_DIR
+CLAUDE_CODE_SESSION_ATTENDED
+CLAUDE_CODE_SESSION_ID
+CLAUDE_CODE_BRIDGE_SESSION_ID
+CLAUDE_CODE_MESSAGING_SOCKET
+CLAUDE_CODE_MESSAGING_TOKEN
+CLAUDE_CODE_EXECPATH
+CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS
+CLAUDE_PID
+CLAUDE_EFFORT

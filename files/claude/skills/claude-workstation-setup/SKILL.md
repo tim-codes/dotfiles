@@ -150,6 +150,17 @@ of `shared * exxo`, applied only to this context (naming: `settings.overlay.
   nested launch from a overlay session cannot inherit the OpenRouter backend. One
   session has one backend, hence the
   subagent-model exception to the global "unset" rule in `CLAUDE.md.shared`.
+- **Per-session env scrub (6 Dec 2026)**: Claude Code exports variables that
+  describe one running session (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`,
+  `CLAUDE_CODE_CHILD_SESSION`, the messaging socket and token, ...) into every
+  command it runs. A tmux server started from inside a headless child session
+  copied them into its global environment, so interactive sessions inherited
+  `sdk-cli` and the child flag, lost first-party interactive tools and exposed
+  another session's token. Every `claude*` wrapper and `claude-kickoff` now
+  unsets the names in `src/.config/claude-kickoff/session-env.list` (the one
+  canonical list), and `.tmux.conf` removes them from the tmux global
+  environment at start-up. Diagnosis: `tmux show-environment -g | grep
+  CLAUDE_CODE_ENTRYPOINT` printing `sdk-cli`. Detail in `files/claude/README.md`.
 - **Key helper**: `apiKeyHelper` runs `scripts/claude-openrouter-key`, which
   reads the local file `~/keys/openrouter.key` (file mode 0600, directory
   0700) and refuses missing, empty, unreadable and symlinked files, loose modes and
