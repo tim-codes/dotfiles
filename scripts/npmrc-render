@@ -10,7 +10,9 @@
 # Where the token comes from, first match wins:
 #   1. agent-run (Exxo secret cache, exxo-1p-cache on 127.0.0.1:6380) when
 #      NPM_READ_PAT is defined in the repo or ~/.config/exxo/agent.env, e.g.
-#      NPM_READ_PAT=1p:<item-uuid>  (cached: one Touch ID per TTL window)
+#      NPM_READ_PAT=1p:<item-uuid>:credential  (cached: one Touch ID per TTL
+#      window). The item is an API Credential: the PAT is in its `credential`
+#      field, and it has no `password` field (agent-run's default).
 #   2. op read on the item by name (live: one Touch ID per run). This is also
 #      the first-run path, since agent-run itself is installed from this
 #      registry by pnpm-globals.
@@ -21,7 +23,7 @@
 set -euo pipefail
 
 target="${NPMRC_PATH:-$HOME/.npmrc}"
-ref='op://Exxo Engineering/[EXXO] github npm read PAT/password'
+ref='op://Exxo Engineering/[EXXO] github npm read PAT/credential'
 
 token=""
 if command -v agent-run >/dev/null 2>&1; then

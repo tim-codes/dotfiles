@@ -99,7 +99,10 @@ brewDeps=(
   socat
   stow
   telnet
-  tldr
+  # tldr client. The `tldr` formula is gone from homebrew-core; tlrc (the
+  # official Rust client) installs the same `tldr` command. See the stale-keg
+  # removal before `brew install` below.
+  tlrc
   tmux
   # NOT "tofu" — that name resolves to a cask for Tofu.app, an e-reader, which
   # is what this list silently installed for months while `tf` stayed broken
@@ -171,6 +174,14 @@ brewCasks=(
   # OrbStack ships). OrbStack provides the CLI, compose and buildx plugins.
   "orbstack:OrbStack.app"
 )
+
+# A machine that installed the retired `tldr` formula keeps its keg, and brew
+# then fails the WHOLE `brew install $brewDeps` below with "No such keg:
+# .../Cellar/tldr", skipping every formula after it. Drop the stale keg first
+# (it also owns the `tldr` link that tlrc needs). Idempotent: no-op once gone.
+if [[ -d "$(brew --cellar)/tldr" ]]; then
+  brew uninstall --force tldr
+fi
 
 # homebrew dependencies
 brew install $brewDeps
