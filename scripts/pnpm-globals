@@ -122,9 +122,17 @@ if [[ -z "$tslsGroups" ]]; then
   echo "pnpm-globals: FAILED: no pnpm global group contains typescript-language-server (looked under $(pnpm root -g))" >&2
   exit 1
 fi
+# A group installed with the global virtual store (its node_modules/.modules.yaml
+# records virtualStoreDir as $PNPM_HOME/store/<v>/links) must be added to with
+# that store too: a plain `pnpm --dir <group> add` wants the project-local
+# node_modules/.pnpm and fails with ERR_PNPM_UNEXPECTED_VIRTUAL_STORE.
 for group in ${(f)tslsGroups}; do
   echo "pnpm-globals: adding typescript@6 beside typescript-language-server in $group"
-  if ! pnpm --dir "$group" add typescript@6; then
+  storeFlag=()
+  if grep -qE '"virtualStoreDir": "[^"]*/store/[^"]*/links"' "$group/node_modules/.modules.yaml" 2>/dev/null; then
+    storeFlag=(--config.enable-global-virtual-store=true)
+  fi
+  if ! pnpm --dir "$group" add "${storeFlag[@]}" typescript@6; then
     echo "pnpm-globals: FAILED: pnpm --dir $group add typescript@6" >&2
     exit 1
   fi
