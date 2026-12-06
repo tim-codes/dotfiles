@@ -42,6 +42,20 @@ if [ -d "$HOME/.claude-personal" ]; then
                 scrub+=(-u "$d")
             done
         fi
+        # Per-session variables Claude Code exports into every command it runs
+        # (CLAUDECODE, CLAUDE_CODE_ENTRYPOINT, the messaging socket and token...)
+        # describe the session that exported them, never the one being launched:
+        # inherited, they make an interactive session behave as a headless child
+        # and leak that session's token. The canonical list is read, not copied;
+        # a missing list is an error, not a launch with the leak (6 Dec 2026).
+        local list="${CLAUDE_SESSION_ENV_LIST:-$HOME/.config/claude-kickoff/session-env.list}" line
+        if [ ! -r "$list" ]; then
+            echo "claude wrapper: cannot read the session env list $list (stow src/.config/claude-kickoff)" >&2
+            return 1
+        fi
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in ''|'#'*) ;; *) scrub+=(-u "$line") ;; esac
+        done < "$list"
         local -a cfg=(-u CLAUDE_CONFIG_DIR)
         [ -n "$dir" ] && cfg=(CLAUDE_CONFIG_DIR="$dir")
         # The retired default ~/.claude has no claude-sync settings.json, so the

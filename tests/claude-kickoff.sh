@@ -37,6 +37,8 @@ done
 # Tests read the repo's contexts file unless a case sets its own.
 REPO_CONTEXTS="$SRC_REPO/src/.config/claude-kickoff/contexts.toml"
 export CLAUDE_KICKOFF_CONTEXTS="$REPO_CONTEXTS"
+# The canonical per-session env list, likewise read from the repo, not the fake home.
+export CLAUDE_SESSION_ENV_LIST="$SRC_REPO/src/.config/claude-kickoff/session-env.list"
 
 # Stub claude: records argc, each argv entry as arg<...> (the body spans lines),
 # the env it was given and its cwd.
@@ -408,6 +410,39 @@ for c in exxo exxo-openrouter; do
     if [ "$c" = exxo ]; then check "exxo launch drops the OpenRouter env" bash -c '! grep -q "ANTHROPIC_\|SUBAGENT" "$1"' _ "$REC"
     else check "exxo-openrouter launch keeps its env" bash -c 'grep -q "ANTHROPIC_BASE_URL" "$1"' _ "$REC"; fi
 done
+
+# --- per-session Claude Code env is scrubbed for every launch, new and resumed ---
+# A kickoff run from inside another Claude session must not hand that session's
+# identity (entrypoint, child flag, messaging socket and token) to the new one.
+cat >"$BIN/claude" <<'EOF'
+#!/bin/bash
+{ echo "CFG=${CLAUDE_CONFIG_DIR-unset}"; echo "TTL=${CLAUDE_REAUTH_TTL_HOURS-unset}"
+  echo "LEAK=$(env | grep -E '^(CLAUDECODE|CLAUDE_CODE_(ENTRYPOINT|CHILD_SESSION|CHILD_NOTES_DIR|SESSION_ATTENDED|SESSION_ID|BRIDGE_SESSION_ID|MESSAGING_SOCKET|MESSAGING_TOKEN|EXECPATH|STARTER_READS_FOLDER_SETTINGS)|CLAUDE_PID|CLAUDE_EFFORT)=' | sed 's/=.*//' | tr '\n' ' ')"; } >"$REC"
+EOF
+SESSION_POLLUTION="CLAUDECODE=1 CLAUDE_CODE_ENTRYPOINT=sdk-cli CLAUDE_CODE_CHILD_SESSION=1 CLAUDE_CODE_CHILD_NOTES_DIR=/x CLAUDE_CODE_SESSION_ATTENDED=0 CLAUDE_CODE_SESSION_ID=s CLAUDE_CODE_BRIDGE_SESSION_ID=b CLAUDE_CODE_MESSAGING_SOCKET=/x CLAUDE_CODE_MESSAGING_TOKEN=t CLAUDE_CODE_EXECPATH=/x CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS=1 CLAUDE_PID=1 CLAUDE_EFFORT=high CLAUDE_REAUTH_TTL_HOURS=7"
+for mode in new resume; do
+    : >"$REC"
+    # shellcheck disable=SC2086
+    if [ $mode = new ]; then
+        env HOME="$FAKE" PATH="$BIN:/usr/bin:/bin" REC="$REC" $SESSION_POLLUTION "$KICK" "$T/fixture.md" --account exxo >/dev/null 2>&1
+    else
+        env HOME="$FAKE" PATH="$BIN:/usr/bin:/bin" REC="$REC" $SESSION_POLLUTION "$KICK" "$T/fixture.md" --resume sess-9 --account exxo --cwd "$W" >/dev/null 2>&1
+    fi
+    check "$mode launch drops every per-session Claude Code variable" bash -c 'grep -qx "LEAK=" "$1"' _ "$REC"
+    check "$mode launch still pins CLAUDE_CONFIG_DIR for the context" bash -c 'grep -qx "CFG=$2/.claude-exxo" "$1"' _ "$REC" "$FAKE"
+    check "$mode launch keeps setting-like CLAUDE_REAUTH_TTL_HOURS" bash -c 'grep -qx "TTL=7" "$1"' _ "$REC"
+done
+# exxo-openrouter is scrubbed of the session env too (only its routing env is kept)
+: >"$REC"
+# shellcheck disable=SC2086
+env HOME="$FAKE" PATH="$BIN:/usr/bin:/bin" REC="$REC" $SESSION_POLLUTION "$KICK" "$T/fixture.md" --account exxo-openrouter >/dev/null 2>&1
+check "exxo-openrouter launch drops the per-session variables too" bash -c 'grep -qx "LEAK=" "$1"' _ "$REC"
+# --dry-run names what it will unset
+kick "$T/fixture.md" --dry-run
+check "dry-run reports how many per-session variables it will unset" has "unset_session_env: $(grep -vc "^[[:space:]]*\(#\|$\)" "$CLAUDE_SESSION_ENV_LIST") variables from $CLAUDE_SESSION_ENV_LIST"
+# the list is required: no list, no launch
+out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin" REC="$REC" CLAUDE_SESSION_ENV_LIST="$T/absent.list" "$KICK" "$T/fixture.md" --dry-run 2>&1); rc=$?
+check "a missing session-env list is exit 6 and names the file" bash -c '[ "$1" -eq 6 ] && printf "%s" "$2" | grep -q absent.list' _ "$rc" "$out"
 
 # --- resume: resume_group, explicit cwd and the relaunch note ---
 sed 's|^cwd: .*|cwd: /also/nonexistent-2|' "$T/fixture.md" >"$T/rcwd.md"
