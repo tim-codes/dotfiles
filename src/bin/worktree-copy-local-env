@@ -58,7 +58,11 @@ fi
 [ "$src" = "$dest" ] && exit 0
 
 # The source's ignored, untracked files, NUL-separated so odd names survive.
-# -z also stops git quoting paths. Filtering by name happens below.
+# -z also stops git quoting paths. The pathspecs narrow git's output to the
+# candidate names (":(glob)**/x" matches x at any depth, the root included), so
+# the loop below sees a handful of paths, not every file under node_modules;
+# without them a large repo lists ~170k paths and the loop takes over 10 s. The
+# exact name rules (and the exclusions) are still applied below.
 while IFS= read -r -d '' rel; do
     case "$rel" in
         .claude/*|*/.claude/*|node_modules/*|*/node_modules/*|.git/*|*/.git/*|target/*|*/target/*|dist/*|*/dist/*|build/*|*/build/*|.next/*|*/.next/*|vendor/*|*/vendor/*|.venv/*|*/.venv/*) continue ;;
@@ -86,6 +90,8 @@ while IFS= read -r -d '' rel; do
     else
         echo "worktree-copy-local-env: would copy $rel"
     fi
-done < <(git -C "$src" ls-files -z --others --ignored --exclude-standard 2>/dev/null | sort -z)
+done < <(git -C "$src" ls-files -z --others --ignored --exclude-standard -- \
+    ':(glob)**/.env' ':(glob)**/.env.*' ':(glob)**/agent.env' ':(glob)**/.envrc' ':(glob)**/*.local.*' \
+    2>/dev/null | sort -z)
 
 exit 0
