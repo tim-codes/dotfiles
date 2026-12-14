@@ -58,6 +58,18 @@ if [ -d "$HOME/.claude-personal" ]; then
     }
     claude() { _claude_ctx "$HOME/.claude-personal" "$@"; }
     claude-personal() { _claude_ctx "$HOME/.claude-personal" "$@"; }
+    # Gaia remote planner: twin of fish's claude-gaia-remote (functions/claude-gaia-remote.fish).
+    # The token comes from ESC for this claude process only; never written to disk.
+    claude-gaia-remote() {
+        local label tok
+        label="${$(hostname -s)%%.*}"
+        tok="$(pulumi env get exxo/gaia/tfo "remotePlanner.$label.token" --value string --show-secrets 2>/dev/null)"
+        if [[ -z "$tok" ]]; then
+            print -u2 "claude-gaia-remote: no token at exxo/gaia/tfo remotePlanner.$label.token (mint it on tims-macbook-pro: just -f deploy/ops.Justfile remote-planner-token $label; check \`pulumi whoami\`)"
+            return 1
+        fi
+        GAIA_REMOTE_TOKEN="$tok" _claude_ctx "$HOME/.claude-personal" "$@"
+    }
     # reserve: the second personal Max subscription, fully separate durable
     # state (see claude-reserve in common.fish).
     claude-reserve() { _claude_ctx "$HOME/.claude-reserve" "$@"; }
