@@ -422,8 +422,8 @@ build_mcp() {
     # Gaia's `squad` MCP server (Gaia v0.7.21, docs/runbooks/remote-planner.md in
     # Exxo-Labs/gaia). The shared stdio entry (`squad mcp`) proxies to the local
     # broker and orchestrator, so it only works on the Gaia host: the Mac running
-    # the broker's launchd job (loaded, or installed as a real file, not stow's
-    # symlink). Every other Mac gets the remote HTTP entry from
+    # the broker (its plist installed as a real file by Gaia's install-launchd).
+    # Every other Mac gets the remote HTTP entry from
     # mcp.squad-remote.json (Gaia's /mcp over the tailnet, Bearer
     # ${GAIA_REMOTE_TOKEN}, which `claude-gaia-remote` injects; without it the
     # server shows as failing auth). GAIA_HOST=1/0 overrides the detection.
@@ -438,11 +438,11 @@ is_gaia_host() {
         1) return 0 ;;
         0) return 1 ;;
     esac
-    # Not mere presence: stow links dev.tim.squad-broker.plist into every Mac's
-    # LaunchAgents. On the Gaia host, Gaia's install-launchd replaces it with a
-    # regular file and the job is loaded.
+    # Only Gaia's own install-launchd writes dev.tim.squad-broker.plist as a
+    # regular file. A symlink (dangling or not) is a leftover from the pre-v0.5
+    # stowed plists (retired in dotfiles #251), and "job loaded" is no proof:
+    # the Air still had a stale v0.4 broker loaded from one.
     local plist="$HOME/Library/LaunchAgents/dev.tim.squad-broker.plist"
-    launchctl print "gui/$(id -u)/dev.tim.squad-broker" >/dev/null 2>&1 && return 0
     [ -f "$plist" ] && [ ! -L "$plist" ]
 }
 
