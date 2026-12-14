@@ -141,6 +141,15 @@ cmd_ensure() {
 }
 
 cmd_host() {
+  # Host the tunnel only on the Gaia host (the Mac whose squad broker plist
+  # Gaia's install-launchd wrote as a regular file). Stow puts this job on
+  # every Mac, and a second host of the same named tunnel competes for its
+  # relay. Exit 0, which the plist's KeepAlive does not restart.
+  local broker="$HOME/Library/LaunchAgents/dev.tim.squad-broker.plist"
+  if [[ ! -f $broker || -L $broker ]]; then
+    printf 'squad-tunnel: not the Gaia host (no installed squad broker plist); not hosting\n' >&2
+    return 0
+  fi
   ensure
   if [[ $DRY == 1 ]]; then
     printf '(dry run) exec devtunnel host %s\n' "$ID"

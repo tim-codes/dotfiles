@@ -33,8 +33,13 @@
 
   <key>RunAtLoad</key>
   <true/>
+  <!-- Restart on failure only: a clean exit 0 is squad-tunnel declining to host on a Mac that is
+       not the Gaia host. The expired-login path exits 78 and is still retried. -->
   <key>KeepAlive</key>
-  <true/>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
   <key>ThrottleInterval</key>
   <integer>10</integer>
 
