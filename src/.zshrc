@@ -65,8 +65,16 @@ if [ -d "$HOME/.claude-personal" ]; then
         # The token's label is this Mac's tailnet name (e.g. tims-macbook-air), not
         # `hostname -s` (Tims-Air). GAIA_REMOTE_LABEL overrides.
         label="${GAIA_REMOTE_LABEL:-}"
-        [[ -z "$label" ]] && label="$(tailscale status --self --json 2>/dev/null | jq -r '.Self.DNSName // empty')" && label="${label%%.*}"
-        [[ -z "$label" ]] && label="${${(L)$(hostname -s)}%%.*}"
+        if [[ -z "$label" ]]; then
+            # The CLI may only exist inside the app bundle (no `tailscale` on PATH).
+            local ts="${commands[tailscale]:-}"
+            [[ -z "$ts" && -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]] && ts=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+            [[ -n "$ts" ]] && label="$("$ts" status --self --json 2>/dev/null | jq -r '.Self.DNSName // empty')" && label="${label%%.*}"
+        fi
+        if [[ -z "$label" ]]; then
+            print -u2 "claude-gaia-remote: cannot tell this Mac's tailnet name (is Tailscale running?); set GAIA_REMOTE_LABEL, e.g. tims-macbook-air"
+            return 1
+        fi
         tok="$(pulumi env get exxo/gaia/tfo "remotePlanner.$label.token" --value string --show-secrets 2>/dev/null)"
         if [[ -z "$tok" ]]; then
             print -u2 "claude-gaia-remote: no token at exxo/gaia/tfo remotePlanner.$label.token (mint it on tims-macbook-pro: just -f deploy/ops.Justfile remote-planner-token $label; check \`pulumi whoami\`)"

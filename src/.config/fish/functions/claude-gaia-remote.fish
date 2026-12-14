@@ -8,10 +8,16 @@ function claude-gaia-remote --wraps claude --description 'claude (personal) with
     # (Tims-Air). GAIA_REMOTE_LABEL overrides.
     set -l label $GAIA_REMOTE_LABEL
     if test -z "$label"
-        set label (tailscale status --self --json 2>/dev/null | jq -r '.Self.DNSName // empty' | string replace -r '\..*$' '')
+        # The CLI may only exist inside the app bundle (no `tailscale` on PATH).
+        set -l ts (command -s tailscale)
+        test -z "$ts"; and test -x /Applications/Tailscale.app/Contents/MacOS/Tailscale; and set ts /Applications/Tailscale.app/Contents/MacOS/Tailscale
+        if test -n "$ts"
+            set label ($ts status --self --json 2>/dev/null | jq -r '.Self.DNSName // empty' | string replace -r '\..*$' '')
+        end
     end
     if test -z "$label"
-        set label (string lower (string replace -r '\..*$' '' (hostname -s)))
+        echo "claude-gaia-remote: cannot tell this Mac's tailnet name (is Tailscale running?); set GAIA_REMOTE_LABEL, e.g. tims-macbook-air" >&2
+        return 1
     end
     set -l tok (pulumi env get exxo/gaia/tfo remotePlanner.$label.token --value string --show-secrets 2>/dev/null)
     if test -z "$tok"
