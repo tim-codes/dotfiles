@@ -375,6 +375,10 @@ verdicts = ["complete", "incomplete", "descope", "amend", "accept_with_followup"
 verdicts = ["resume", "nudge", "relaunch", "rerun_verify", "wait", "escalate"]
 [policy.arbiter.classes.infra_risk]
 verdicts = ["merge", "revise", "escalate"]
+# v0.7.20 (ENG-796, Tim 14 Dec 2026): a refused land. It parks evidence-only demands, and lands as-is only after
+# [policy.trunk.land_refusal] min_refusals (default 2) with no high finding, never on floor/operator-only/risk-gated repos.
+[policy.arbiter.classes.land_refusal]
+verdicts = ["park_evidence", "land_as_is", "uphold", "escalate"]
 
 [policy.self_release]
 # v0.7.2: needed by G1/G2 (the idle restart goes through dev.tim.squad-release). Gaia never lands on gaia main
