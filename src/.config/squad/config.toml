@@ -170,6 +170,9 @@ release_after_s = 300
 [orchestrator]
 # Stable URL of the 7780 GUI tunnel (squad docs/runbooks/tunnel.md); update from `squad-tunnel url` if the tunnel is recreated.
 public_url = "https://j9fsc30w-7780.uks1.devtunnels.ms"
+# v0.7.21 remote planner (Tim 14 Dec 2026): /mcp only, reached over the tailnet via `tailscale serve`
+# (squad docs/runbooks/remote-planner.md). Every other route refuses this Host. Needs an orchestrator restart.
+mcp_allowed_hosts = ["tims-macbook-pro.snowy-loggerhead.ts.net"]
 
 [policy.trunk]
 # Squad-owned verification (R20): trunk branches are gaia/trunk-<name>.

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "squad": {
+      "type": "http",
+      "url": "https://tims-macbook-pro.snowy-loggerhead.ts.net/mcp",
+      "headers": {
+        "Authorization": "Bearer ${GAIA_REMOTE_TOKEN}"
+      }
+    }
+  }
+}
