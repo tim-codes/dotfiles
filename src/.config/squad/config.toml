@@ -175,8 +175,8 @@ public_url = "https://j9fsc30w-7780.uks1.devtunnels.ms"
 # Squad-owned verification (R20): trunk branches are gaia/trunk-<name>.
 branch_prefix = "gaia/trunk-"
 review_timeout_s = 1800                     # was 900; raised 2026-11-03 (portal land reviews take 10-20 min)
-max_parallel_reviews = 4                    # Tim 17 Nov 00:20Z: default 2; buildlab gaia pool at 10 nodes verifies ~4 h2gc lands at once
-max_parallel_reviews_per_repo = 4           # Tim 17 Nov 00:20Z: default 2 (needs an orchestrator restart; not hot-reloadable)
+max_parallel_reviews = 8                    # 14 Dec 2026 (Tim: size for the new pool): was 4. htz-1 (26 CPU/86Gi) is first in gaia-verify, then home, then buildlab spot; ~6 medium verify pods fit htz alone
+max_parallel_reviews_per_repo = 6           # 14 Dec 2026: was 4; an 8-task h2gc-portal batch lands in waves (needs an orchestrator restart; not hot-reloadable)
 # Appended to each squash-merge body after the PR body.
 trailers = ["Co-Authored-By: Claude <noreply@anthropic.com>"]
 
@@ -261,7 +261,13 @@ queue_name = "gaia-verify"
 priority_class = "gaia-verify"
 results_bucket = "exxo-ci-results"
 token_kms_key = "projects/exxo-internal/locations/europe-west2/keyRings/gaia-checkout/cryptoKeys/gaia-checkout"
-member_token_audience = "https://iam.googleapis.com/projects/695509523857/locations/global/workloadIdentityPools/fleet-members/providers/home-k3s"
+# Fleet-wide audience (13 Dec 2026, exxo-infra #494): every member's provider accepts it, since the hub picks the worker after the Job is built.
+member_token_audience = "https://iam.googleapis.com/projects/695509523857/locations/global/workloadIdentityPools/fleet-members"
+# 14 Dec 2026 (Tim: size for the new pool): defaults were 6 runs / 24 pods, sized for home-only capacity. With htz-1
+# first in the hub's gaia-verify placement the hub's Kueue (priority 50, below required CI) is the real limit; these
+# stay as a bound. Not in BROKER_RELOAD_KEYS: takes effect at the next broker restart.
+max_running = 12
+max_pods = 48
 
 # Right-sized medium verification pod (Tim, 30 Nov 2026: "Measure, then right-size"). kubectl top on the
 # h2gc-portal Gaia suites, 30 Nov: peak memory lint 4.5Gi, unit-portal 4.4Gi, the rest 0.7-2.7Gi; peak cpu lint 4.0
