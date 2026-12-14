@@ -4,7 +4,15 @@
 # ${GAIA_REMOTE_TOKEN}). This launcher resolves that planner token from Pulumi ESC at launch and
 # puts it only in this claude process's environment; it is never written to disk.
 function claude-gaia-remote --wraps claude --description 'claude (personal) with the Gaia remote planner token'
-    set -l label (string replace -r '\..*$' '' (hostname -s))
+    # The token's label is this Mac's tailnet name (e.g. tims-macbook-air), not `hostname -s`
+    # (Tims-Air). GAIA_REMOTE_LABEL overrides.
+    set -l label $GAIA_REMOTE_LABEL
+    if test -z "$label"
+        set label (tailscale status --self --json 2>/dev/null | jq -r '.Self.DNSName // empty' | string replace -r '\..*$' '')
+    end
+    if test -z "$label"
+        set label (string lower (string replace -r '\..*$' '' (hostname -s)))
+    end
     set -l tok (pulumi env get exxo/gaia/tfo remotePlanner.$label.token --value string --show-secrets 2>/dev/null)
     if test -z "$tok"
         echo "claude-gaia-remote: no token at exxo/gaia/tfo remotePlanner.$label.token (mint it on tims-macbook-pro: just -f deploy/ops.Justfile remote-planner-token $label; check `pulumi whoami`)" >&2
