@@ -101,8 +101,11 @@ dedupe_path() {
     unset _dp_new _dp_rest _dp_dir
 }
 
-# homebrew forced in front so its bash/tools beat the system copies
-export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH_BASE"
+# homebrew forced in front so its bash/tools beat the system copies.
+# ~/.local/priority-bin goes ahead of even homebrew: it is for wrappers that
+# must shadow an installed tool of the same name (homelab's op relay shadows
+# homebrew's `op` on macbook-m2max). Keep in step with common.fish.
+export PATH="$HOME/.local/priority-bin:/opt/homebrew/bin:/opt/homebrew/sbin:$PATH_BASE"
 
 # $PNPM_HOME/bin before $PNPM_HOME: pnpm >= 11 puts global bins in bin/, and the
 # pre-11 shims left in $PNPM_HOME must not shadow the current installs

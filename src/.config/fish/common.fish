@@ -23,7 +23,13 @@ end
 
 # note: forcing homebrew in front so we have homebrew bash in front of system bash
 # always include system paths to ensure basic commands (cat, curl, tty) are available
-set -x PATH "/opt/homebrew/bin" "/opt/homebrew/sbin" (string split ':' $PATH_BASE)
+#
+# ~/.local/priority-bin goes ahead of even homebrew: it is for wrappers that
+# must shadow an installed tool of the same name (homelab's op relay shadows
+# homebrew's `op` on macbook-m2max). Empty or absent on most machines, where it
+# costs nothing. Keep in step with common.sh, which rebuilds PATH the same way
+# for every zsh, including the ones Claude Code spawns.
+set -x PATH "$HOME/.local/priority-bin" "/opt/homebrew/bin" "/opt/homebrew/sbin" (string split ':' $PATH_BASE)
 # $PNPM_HOME/bin before $PNPM_HOME: pnpm >= 11 puts global bins in bin/, and the
 # pre-11 shims left in $PNPM_HOME must not shadow the current installs
 add_to_path \
