@@ -29,7 +29,9 @@ bad()  { printf 'FAIL: %s\n' "$*"; fail=1; }
 skip() { printf 'skip: %s\n' "$*"; }
 check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
 
-HOME="$FAKE" "$REPO/scripts/claude-sync" >"$T/sync.log" 2>&1 || { bad "claude-sync exited non-zero"; cat "$T/sync.log"; }
+# GAIA_HOST=1: the fake home has no broker plist, so without it claude-sync
+# writes the remote squad MCP entry and the stdio assertion below cannot hold.
+GAIA_HOST=1 HOME="$FAKE" "$REPO/scripts/claude-sync" >"$T/sync.log" 2>&1 || { bad "claude-sync exited non-zero"; cat "$T/sync.log"; }
 S() { echo "$FAKE/.claude-$1/settings.json"; }
 J() { echo "$FAKE/.claude-$1/.claude.json"; }
 
