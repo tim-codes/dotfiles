@@ -22,8 +22,11 @@ brewDeps=(
   ctop
   diff-so-fancy
   docker-compose
-  # Open XML SDK validation/editing of Office files (exxo-common office-files skill)
-  dotnet
+  # Open XML SDK validation/editing of Office files (exxo-common office-files
+  # skill). pinned: its xlsxtool targets net10.0 and runs through plain
+  # `dotnet`; the unversioned formula moved to 11, whose host cannot see a 10
+  # runtime in another keg, so xlsx-check.sh failed to launch. Linked below.
+  "dotnet@10"
   fd
   fish
   fzf
@@ -188,6 +191,14 @@ done
 # composer pulls in the unversioned php formula and auto-links it, silently
 # overriding php@8.3 above. Relink so the pinned version wins.
 brew link "php@8.3" --force --overwrite
+
+# dotnet@10 is keg-only, so `dotnet` on PATH is only 10 once it is linked. A
+# machine that still has the unversioned formula (11) from before the pin keeps
+# it installed but unlinked, so the pinned version wins.
+if brew list --formula -1 | grep -qx dotnet; then
+  brew unlink dotnet
+fi
+brew link "dotnet@10" --force --overwrite
 
 # casks. An app installed by hand — dragged from a .dmg, or carried across by
 # Migration Assistant — is invisible to `brew list`, and `brew install --cask`
