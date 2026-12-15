@@ -99,6 +99,12 @@ check "personal enables gaia and exxo-ops from the attended fragment" \
 for ctx in personal reserve exxo exxo-personal; do
     check "$ctx enables exxo-mantine (context parity)" jq -e '.enabledPlugins["exxo-mantine@exxo-skills"] == true' "$FAKE/.claude-$ctx/settings.json"
 done
+for ctx in personal reserve exxo exxo-personal exxo-openrouter; do
+    check "$ctx enables figma and design under one id each (context parity)" \
+        jq -e '.enabledPlugins["figma@claude-plugins-official"] == true and .enabledPlugins["design@knowledge-work-plugins"] == true and ([.enabledPlugins | keys[] | select(startswith("design@"))] == ["design@knowledge-work-plugins"])' "$FAKE/.claude-$ctx/settings.json"
+    check "$ctx registers knowledge-work-plugins over SSH" \
+        jq -e '.extraKnownMarketplaces["knowledge-work-plugins"].source.url == "git@github.com:anthropics/knowledge-work-plugins.git"' "$FAKE/.claude-$ctx/settings.json"
+done
 for ctx in exxo exxo-personal; do
     check "$ctx enables gaia and exxo-ops" \
         jq -e '.enabledPlugins["gaia@gaia"] and .enabledPlugins["exxo-ops@exxo-skills"] and (.extraKnownMarketplaces | has("gaia"))' "$FAKE/.claude-$ctx/settings.json"

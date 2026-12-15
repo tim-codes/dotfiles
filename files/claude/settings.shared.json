@@ -264,7 +264,9 @@
     "superpowers@claude-plugins-official": true,
     "worktrunk@worktrunk": true,
     "exxo-common@exxo-skills": true,
-    "exxo-mantine@exxo-skills": true
+    "exxo-mantine@exxo-skills": true,
+    "figma@claude-plugins-official": true,
+    "design@knowledge-work-plugins": true
   },
   "extraKnownMarketplaces": {
     "dotfiles": {
@@ -285,6 +287,12 @@
         "url": "git@github.com:Exxo-Labs/skills.git"
       },
       "autoUpdate": true
+    },
+    "knowledge-work-plugins": {
+      "source": {
+        "source": "git",
+        "url": "git@github.com:anthropics/knowledge-work-plugins.git"
+      }
     }
   },
   "crossSessionInbound": "accept",
