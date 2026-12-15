@@ -106,9 +106,10 @@ ids (`gh auth status`, `glab auth status`, `az account show`, `op whoami`).
   context since 15 Dec 2026). The `figma` plugin's server is the managed `figma`
   server already in the table. The `design` plugin's bundled servers
   (`plugin:design:*`) are never required and are not in
-  `reauth-needed.toml`: `plugin:design:asana` shows `Failed to connect —
-  Incompatible auth server` in `claude mcp list`, and that is expected. Don't
-  try to auth it. A plugin missing from a context is not a login problem:
+  `reauth-needed.toml`; the ones no other server replaces (Asana, Intercom,
+  Atlassian) are denied in `settings.shared.json` (`deniedMcpServers`), so the
+  plugin is kept for its skills only. A plugin missing from a context is not a
+  login problem:
   `workstation-sync` installs plugins.
 - **Gaia UI sessions need no row of their own.** A member's fixture sign-in
   (`just ui-fixture-state` in h2gc-portal) reads the `gaiaFixtures` values from

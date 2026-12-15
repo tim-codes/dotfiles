@@ -394,6 +394,9 @@
       "serverName": "plugin:data:databricks"
     },
     {
+      "serverName": "plugin:design:asana"
+    },
+    {
       "serverName": "plugin:design:intercom"
     },
     {
