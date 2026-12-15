@@ -474,7 +474,13 @@ parentedit's `linear-tpe` skill names `mcp__plugin_linear_linear__*` tools.
 Figma reaches every context as the repo-managed `figma` server in
 `mcp.shared.json` (tools `mcp__figma__*`); the claude.ai Figma connector and the
 account-synced `design` plugin (`<context>/plugins/synced/`, not managed by the
-fragments) are no longer relied on.
+fragments, listed under differing marketplace ids per account) are not relied on.
+The Figma skills and the design skills come from two fragment-declared plugins
+with one id in every context: `figma@claude-plugins-official` and
+`design@knowledge-work-plugins` (marketplace
+`git@github.com:anthropics/knowledge-work-plugins.git`, SSH). A hash-checked
+overlay in another project enables them by exactly these ids. After a
+`claude-sync`, each context needs `claude plugin install` once for each.
 
 ## Managed preferences: top-level `.claude.json` keys
 
