@@ -173,6 +173,9 @@ brewCasks=(
   # disappears with it (~/.docker/config.json uses "osxkeychain", which
   # OrbStack ships). OrbStack provides the CLI, compose and buildx plugins.
   "orbstack:OrbStack.app"
+  # code editor; the cask also links the `code` CLI onto PATH. Self-updates, so
+  # it is not touched by `brew upgrade` (cask is auto_updates).
+  "visual-studio-code:Visual Studio Code.app"
 )
 
 # homebrew dependencies
