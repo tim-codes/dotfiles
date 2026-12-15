@@ -102,3 +102,16 @@ ids (`gh auth status`, `glab auth status`, `az account show`, `op whoami`).
   plugin replace them (after `claude mcp login figma`, the `claude.ai Figma`
   connector drops out of `claude mcp list`, because a configured server on the
   same URL takes precedence).
+- **The `figma` and `design` plugins add nothing to authenticate** (in every
+  context since 15 Dec 2026). The `figma` plugin's server is the managed `figma`
+  server already in the table. The `design` plugin's bundled servers
+  (`plugin:design:*`) are never required and are not in
+  `reauth-needed.toml`: `plugin:design:asana` shows `Failed to connect —
+  Incompatible auth server` in `claude mcp list`, and that is expected. Don't
+  try to auth it. A plugin missing from a context is not a login problem:
+  `workstation-sync` installs plugins.
+- **Gaia UI sessions need no row of their own.** A member's fixture sign-in
+  (`just ui-fixture-state` in h2gc-portal) reads the `gaiaFixtures` values from
+  Pulumi ESC at run time, with no 1Password approval. The `pulumi` row (ESC
+  reachable) is what it depends on, and members use the same nine managed
+  servers the table already requires (`playwright`, `mantine`, `figma`).
