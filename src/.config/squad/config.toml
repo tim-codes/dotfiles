@@ -182,11 +182,19 @@ max_parallel_reviews = 8                    # 14 Dec 2026 (Tim: size for the new
 max_parallel_reviews_per_repo = 6           # 14 Dec 2026: was 4; an 8-task h2gc-portal batch lands in waves (needs an orchestrator restart; not hot-reloadable)
 # Appended to each squash-merge body after the PR body.
 trailers = ["Co-Authored-By: Claude <noreply@anthropic.com>"]
+# 15 Dec 2026 (Tim, ENG-944, Gaia v0.7.23): an approved land waits up to 15 min while an older
+# queued land's verify run is still in flight, so younger lands stop invalidating older ones.
+oldest_first_hold_s = 900
 
 [policy.trunk.ci_dispatch]
-# Tim 17 Nov 00:55Z: off for the rest of the h2 batch night: a periodic_lands bug dispatched a full
-# GitHub CI run on every one-minute sweep (trunk_ci_runs 15-22). Needs an orchestrator restart.
-enabled = false
+# Was off from 17 Nov (a periodic_lands bug dispatched a full GitHub CI run on every one-minute
+# sweep, trunk_ci_runs 15-22); the max_per_hour runaway guard (default 3, ENG-745) came after.
+# 15 Dec 2026 (Tim, ENG-944): on again, a full trunk CI run every 3 lands, NOT blocking: the leader
+# routes a red trunk to a fix task by hand until ENG-948 ships, then turn blocking on.
+# Needs an orchestrator restart.
+enabled = true
+every_lands = 3
+blocking = false
 
 # The squad-tfo GitHub App (hand-over 3): every GitHub call of the orchestrator runs as it.
 # key_env is the NAME of the variable holding the key file's PATH; it is read from deploy/.env in the squad
@@ -319,6 +327,13 @@ feeds = ["home-k3s", "flux"]
 # On with [broker.buildlab] (Gaia v0.6.1 rollout C5); needs [policy.trunk.github_app].
 [policy.verification]
 enabled = true
+# 15 Dec 2026 (Tim, ENG-944, Gaia v0.7.23; none reloadable): do not rebase a land while its verify
+# run is live; keep passed suites across a service-made trunk move, including one that merges
+# cleanly but touches the same code. The combination is checked by trunk CI every 3 lands
+# ([policy.trunk.ci_dispatch]) and by the release PR's CI.
+defer_head_update_while_verifying = true
+carry_over = true
+carry_over_clean_merge = true
 
 [policy.operator]
 plan_review_timeout_s = 1800               # was 900; raised 2026-11-03, as review_timeout_s
