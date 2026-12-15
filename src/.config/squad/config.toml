@@ -52,7 +52,7 @@ name = "personal"
 # builders do not use Notion or Slack (Tim, 22 Nov 2026).
 # Tim, 16 Nov 2026: back in placement. Policy: most Gaia work goes to the personal/reserve Ultra plans;
 # exxo is the overflow (placement_rank 90).
-provides = ["docker", "rust", "shell", "node", "postgres", "playwright", "browser", "1password", "vercel", "boards", "datadog", "figma"]
+provides = ["docker", "rust", "shell", "node", "postgres", "playwright", "browser", "1password", "vercel", "boards", "datadog", "figma", "mantine"]
 placement_rank = 20
 email = "timoconnell1024@gmail.com"
 config_dirs = ["~/.claude-personal", "~/.claude-exxo-personal"]
@@ -63,14 +63,14 @@ config_dirs = ["~/.claude-personal", "~/.claude-exxo-personal"]
 name = "reserve"
 # Tim, 16 Nov 2026: back in placement (see personal). Same provides as personal and exxo (MCP parity, 22 Nov 2026):
 # figma restored, now the repo-managed `figma` server rather than the claude.ai connector removed on 17 Nov.
-provides = ["docker", "rust", "shell", "node", "postgres", "playwright", "browser", "1password", "vercel", "boards", "datadog", "figma"]
+provides = ["docker", "rust", "shell", "node", "postgres", "playwright", "browser", "1password", "vercel", "boards", "datadog", "figma", "mantine"]
 placement_rank = 10
 email = "tim.oc@outlook.com"
 config_dirs = ["~/.claude-reserve"]
 
 [[accounts]]
 name = "exxo"
-provides = ["docker", "rust", "shell", "node", "postgres", "playwright", "browser", "1password", "vercel", "boards", "datadog", "figma"]
+provides = ["docker", "rust", "shell", "node", "postgres", "playwright", "browser", "1password", "vercel", "boards", "datadog", "figma", "mantine"]
 # Tim, 16 Nov 2026: exxo is last choice by policy (overflow; since MCP parity it has no capability the others lack).
 placement_rank = 90
 email = "tim@exxo.io"
@@ -113,6 +113,12 @@ branch_prefix = "gaia/task-"
 needs_mcp = { playwright = "playwright", boards = "boards", datadog = "datadog" }
 # Ten live members while unattended (Tim, 2026-10-31).
 max_live_members = 10
+# add-ui-kit (15 Dec 2026): the `ui` kit expands to playwright, mantine and figma before placement and
+# needs_mcp, so a plan declares `ui`, not the servers. The `ui` overlay carries the kit's plugins; the
+# design@knowledge-work-plugins plugin is deliberately not among them. Each kit member must be some
+# account's `provides` (the three Anthropic accounts; the openrouter context has none of them).
+kits = { ui = ["playwright", "mantine", "figma"] }
+needs_plugins = { ui = "ui" }
 
 [host]
 # Warn only above 80-90% (Tim, 2026-10-31).
@@ -220,6 +226,27 @@ teardown = ["just", "-f", "/Users/tim/dev/squad/deploy/Justfile", "preview-prune
 # v0.7.2 (lane K): replaces [exclusions] approval_stack_patterns. Unions with the code floor (the h2gc prod stacks);
 # the glob keeps the 3 Nov intent for any further h2gc prod stack.
 production_stacks = ["exxo/h2gc*/*prod*"]
+
+# Visual review at land (add-ui-kit, D6): the trunk spawns this reviewer for the land of a `ui` task.
+# Required while [policy.ui.repos] lists a repo (refused at load otherwise). Model and limits are the schema's.
+[policy.spawn.templates.visual-review]
+kind = "reviewer"
+kickoff_skill = "gaia:visual-review"
+capabilities = ["ui"]
+max_live = 1
+
+# UI repos (add-ui-kit D7, D12, D13). The repo implements just ui-set-up <set> [hmr|stable], ui-set-down <set>,
+# ui-set-status <set> and ui-fixture-state <kind> <origin> <out> in its root Justfile; config names no commands.
+# The ports are scripts/ui-session/ports.table in h2gc-portal (docs/local-ports.md): sets 1 and 2 serve builders,
+# set 3 serves visual review. fixture_kinds omits admin on purpose. deployed_origins is staging only, never production.
+[policy.ui.repos."Exxo-Labs/h2gc-portal"]
+port_sets = [
+  { name = "1", use = "builder", origins = { platform = "http://localhost:3004", standalone = "http://localhost:3005" } },
+  { name = "2", use = "builder", origins = { platform = "http://localhost:3006", standalone = "http://localhost:3007" } },
+  { name = "3", use = "review", origins = { platform = "http://localhost:3008", standalone = "http://localhost:3009" } },
+]
+fixture_kinds = ["user", "pending"]
+deployed_origins = ["https://portal.staging.h2gc.exxo.dev"]
 
 # Project data access (R18). Tim's baseline: rows for ceiling deliverables.
 [[policy.data_access.rule]]

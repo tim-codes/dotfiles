@@ -23,7 +23,9 @@ packages=(
   # (rustup), fish-lsp (below)
   bash-language-server@latest
   pyright@latest
-  @playwright/mcp@latest
+  # pinned: Gaia's broker allow-lists the flags of this exact version (add-ui-kit design.md, "Playwright MCP
+  # options"); a new upstream option is refused until classified, so bump together with the broker
+  @playwright/mcp@0.0.85
   # markdown → OOXML conversion in the office-files skill (md2exxo-report.sh, via MD2EXXO_MARKDOWN_IT)
   markdown-it@latest
   # Exxo agent credential tooling (agent-run / agent-tooling); private GH
