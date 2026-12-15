@@ -333,7 +333,8 @@
       "mcp__Sanity__list_projects",
       "mcp__Sanity__list_workspace_schemas",
       "mcp__Sanity__list_sanity_rules",
-      "mcp__Sanity__get_sanity_rules"
+      "mcp__Sanity__get_sanity_rules",
+      "mcp__claude_ai_Slack__slack_send_message"
     ],
     "ask": [
       "mcp__claude_ai_Notion__notion-delete-databases",
@@ -347,7 +348,6 @@
       "Bash(gh api *--raw-field*)",
       "Bash(gh api *--input*)",
       "Bash(gh api graphql*mutation*)",
-      "mcp__claude_ai_Slack__slack_send_message",
       "mcp__claude_ai_Slack__slack_send_message_draft",
       "mcp__claude_ai_Slack__slack_schedule_message",
       "mcp__claude_ai_Microsoft_365__outlook_send_mail",
