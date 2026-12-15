@@ -425,7 +425,7 @@ build_mcp() {
     # the broker (its plist installed as a real file by Gaia's install-launchd).
     # Every other Mac gets the remote HTTP entry from
     # mcp.squad-remote.json (Gaia's /mcp over the tailnet, Bearer
-    # ${GAIA_REMOTE_TOKEN}, which `claude-gaia-remote` injects; without it the
+    # ${GAIA_REMOTE_TOKEN}, which `claude-gaia` / `claude-<ctx>-gaia` inject; without it the
     # server shows as failing auth). GAIA_HOST=1/0 overrides the detection.
     if ! is_gaia_host && [ -f "$SRC_MCP_SQUAD_REMOTE" ] && jq -e '.mcpServers.squad' "$out" >/dev/null; then
         jq -s '.[0].mcpServers.squad = .[1].mcpServers.squad | .[0]' \

@@ -376,6 +376,21 @@ end
 function claude-exxo-openrouter --wraps claude --description 'claude in the exxo-openrouter context'
     __claude_ctx "$HOME/.claude-exxo-openrouter" $argv
 end
+# Gaia remote planner per context: the same context, plus GAIA_REMOTE_TOKEN for
+# the remote `squad` MCP entry (functions/__claude_gaia.fish). Bare claude-gaia
+# is personal, like bare claude.
+function claude-gaia --wraps claude --description 'claude (personal) with the Gaia remote planner token'
+    __claude_gaia "$HOME/.claude-personal" $argv
+end
+function claude-personal-gaia --wraps claude --description 'claude (personal) with the Gaia remote planner token'
+    __claude_gaia "$HOME/.claude-personal" $argv
+end
+function claude-exxo-gaia --wraps claude --description 'claude (exxo) with the Gaia remote planner token'
+    __claude_gaia "$HOME/.claude-exxo" $argv
+end
+function claude-reserve-gaia --wraps claude --description 'claude (reserve) with the Gaia remote planner token'
+    __claude_gaia "$HOME/.claude-reserve" $argv
+end
 # Escape hatch past the wrong-account guard: the retired default context.
 # Using it RECREATES ~/.claude and ~/.claude.json from scratch (fresh
 # login/onboarding) — that is the one sanctioned way they come back.
