@@ -149,7 +149,8 @@ ATT_ASKS=(
     'Bash(gh api *-X*)' 'Bash(gh api *--method*)'
     'Bash(gh api -f*)' 'Bash(gh api * -f*)' 'Bash(gh api -F*)' 'Bash(gh api * -F*)'
     'Bash(gh api *--field*)' 'Bash(gh api *--raw-field*)' 'Bash(gh api *--input*)'
-    'mcp__claude_ai_Slack__slack_send_message' 'mcp__claude_ai_Microsoft_365__outlook_send_mail'
+    'mcp__claude_ai_Slack__slack_send_message_draft' 'mcp__claude_ai_Slack__slack_schedule_message'
+    'mcp__claude_ai_Microsoft_365__outlook_send_mail'
     'mcp__claude_ai_Microsoft_365__teams_send_chat_message'
     'Bash(gcloud config set*)' 'Bash(kubectl config use-context*)' 'Bash(aws-use*)'
 )
@@ -177,6 +178,16 @@ for r in "${ATT_ASKS[@]}"; do
         jq -e --arg r "$r" '((.permissions.ask // []) | index($r)) == null' "$SHARED"
     for ctx in $ctxs; do check "$ctx has attended ask $r" has "$ctx" ask "$r"; done
 done
+# Slack send is allowed without a prompt in attended sessions (Tim, 15 Dec 2026); the draft and
+# schedule tools still ask, and the shared base (which unattended contexts also get) grants neither.
+SLACK_SEND='mcp__claude_ai_Slack__slack_send_message'
+check "attended fragment allows $SLACK_SEND" \
+    jq -e --arg r "$SLACK_SEND" '.permissions.allow | index($r) != null' "$ATT"
+check "attended fragment no longer asks $SLACK_SEND" \
+    jq -e --arg r "$SLACK_SEND" '(.permissions.ask // []) | index($r) == null' "$ATT"
+check "shared base does not allow $SLACK_SEND" \
+    jq -e --arg r "$SLACK_SEND" '((.permissions.allow // []) | index($r)) == null' "$SHARED"
+for ctx in $ctxs; do check "$ctx allows $SLACK_SEND" has "$ctx" allow "$SLACK_SEND"; done
 check "notion-delete-pages is not asked anywhere (soft delete, allow)" \
     bash -c '! jq -e "(.permissions.ask // []) | index(\"mcp__claude_ai_Notion__notion-delete-pages\")" "$1" >/dev/null' _ "$ATT"
 check "attended fragment has no deny floor of its own" \
