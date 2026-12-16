@@ -314,7 +314,9 @@ max_pods = 48
 # which fits only magni-2 and odin at home. 3300m still rounds up to a 4-core limit (cpu_limit_cores), so GAIA_CPUS
 # stays 4, and the effective request ~3.4 fits magni-1, magni-2, modi-1 and odin. 8Gi holds the 4.5Gi peak with headroom.
 # Not in BROKER_RELOAD_KEYS: takes effect at the next broker restart.
-sizes.medium = { cpu_m = 3300, memory_mi = 8192 }
+# 16 Dec 2026 (Tim): memory raised to the 12Gi code default as a stopgap. h2gc-portal lint pods died with no result
+# at 8Gi on htz (tasks 320 and 321). Return to 8192 once lint moves to a `large` size (ENG ticket).
+sizes.medium = { cpu_m = 3300, memory_mi = 12288 }
 
 # The read-only monitor feeds (v0.7.9 Phase 2), needing the `monitor` watcher above. Enabled 23 Nov 2026 (Tim).
 # Clusters, identity (gaia-monitor@exxo-internal), project and region keep their defaults; the GKE kubeconfigs
