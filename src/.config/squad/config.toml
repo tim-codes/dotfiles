@@ -238,12 +238,13 @@ max_live = 1
 # UI repos (add-ui-kit D7, D12, D13). The repo implements just ui-set-up <set> [hmr|stable], ui-set-down <set>,
 # ui-set-status <set> and ui-fixture-state <kind> <origin> <out> in its root Justfile; config names no commands.
 # The ports are scripts/ui-session/ports.table in h2gc-portal (docs/local-ports.md): sets 1 and 2 serve builders,
-# set 3 serves visual review. fixture_kinds omits admin on purpose. deployed_origins is staging only, never production.
+# set 3 serves visual review, set 4 (added 16 Dec 2026) is a third builder set. fixture_kinds omits admin on purpose. deployed_origins is staging only, never production.
 [policy.ui.repos."Exxo-Labs/h2gc-portal"]
 port_sets = [
   { name = "1", use = "builder", origins = { platform = "http://localhost:3004", standalone = "http://localhost:3005" } },
   { name = "2", use = "builder", origins = { platform = "http://localhost:3006", standalone = "http://localhost:3007" } },
   { name = "3", use = "review", origins = { platform = "http://localhost:3008", standalone = "http://localhost:3009" } },
+  { name = "4", use = "builder", origins = { platform = "http://localhost:3010", standalone = "http://localhost:3011" } },
 ]
 fixture_kinds = ["user", "pending"]
 deployed_origins = ["https://portal.staging.h2gc.exxo.dev"]
