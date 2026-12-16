@@ -465,7 +465,7 @@ FISH_CTX="$SRC_REPO/src/.config/fish/functions/__claude_ctx.fish"
 want_ctx() { yq -p toml -oy '.context[].name' "$REPO_CONTEXTS" | sort; }
 want_dirs() { yq -p toml -oy '.context[] | .name + " " + .config_dir' "$REPO_CONTEXTS" | sort; }
 fish_dirs() { grep -m1 'set -l ctx_dirs' "$FISH_CTX" | grep -o '\.claude-[a-z-]*' | sed 's/^\.claude-//' | sort; }
-fish_funcs() { grep -o '^function claude-[a-z-]* ' "$FISH" | sed 's/^function claude-//; s/ $//' | grep -v '^default$' | sort; }
+fish_funcs() { grep -o '^function claude-[a-z-]* ' "$FISH" | sed 's/^function claude-//; s/ $//' | grep -v -E '^(default|gaia|.*-gaia)$' | sort; }  # *-gaia are token-injecting launchers, not contexts
 check "drift guard: every context's config_dir is ~/.claude-<name>" [ "$(want_dirs)" = "$(want_ctx | sed 's|.*|& ~/.claude-&|')" ]
 check "drift guard: CONTEXTS is non-empty" [ -n "$(want_ctx)" ]
 check "drift guard: CONTEXTS equals the ctx_dirs in __claude_ctx" [ "$(want_ctx)" = "$(fish_dirs)" ]
