@@ -1,0 +1,69 @@
+#!/bin/zsh
+# Idempotent VS Code setup: link the codified user config and install the
+# codified extensions. Safe to re-run; changes nothing on a converged machine.
+#
+# Config lives in files/vscode/ (settings.json, keybindings.json, mcp.json) and is
+# symlinked file by file into VS Code's real User directory. Deliberately NOT done
+# with stow: stow would fold `Application Support/Code` into one symlink into this
+# repo and VS Code would then write History/ and globalStorage/ into it.
+# A real file already at a target is moved aside to <name>.pre-dotfiles, never deleted.
+#
+# Extensions come from files/vscode/extensions.txt (one id per line, `#` comments
+# allowed), installed unpinned: the list was captured from the M2 Max, whose
+# versions are years stale.
+#
+# Called by setup-macbook and deps-up. Test: bash tests/vscode-config.sh
+
+set -e
+
+root=${0:A:h:h}
+src=$root/files/vscode
+
+case "$(uname -s)" in
+  Darwin) user="$HOME/Library/Application Support/Code/User" ;;
+  *)      user="$HOME/.config/Code/User" ;;
+esac
+
+if ! command -v code >/dev/null; then
+  echo "vscode-config: code not on PATH (brew-update installs the visual-studio-code cask), skipping"
+  exit 0
+fi
+
+echo "vscode-config: linking config into $user"
+mkdir -p "$user"
+for name in settings.json keybindings.json mcp.json; do
+  target="$user/$name"
+  if [[ -L "$target" && "$(readlink "$target")" == "$src/$name" ]]; then
+    echo "$name: already linked"
+    continue
+  fi
+  if [[ -e "$target" || -L "$target" ]]; then
+    if [[ -e "$target.pre-dotfiles" || -L "$target.pre-dotfiles" ]]; then
+      echo "vscode-config: $target.pre-dotfiles already exists; resolve by hand, not overwriting" >&2
+      exit 1
+    fi
+    mv "$target" "$target.pre-dotfiles"
+    echo "$name: existing file moved to $name.pre-dotfiles"
+  fi
+  ln -s "$src/$name" "$target"
+  echo "$name: linked"
+done
+
+installed="$(code --list-extensions | tr '[:upper:]' '[:lower:]')"
+failed=()
+want=("${(@f)$(grep -v -E '^[[:space:]]*(#|$)' "$src/extensions.txt")}")
+n=0
+for id in $want; do
+  n=$((n + 1))
+  if print -r -- "$installed" | grep -qx -- "${(L)id}"; then
+    echo "[$n/${#want}] $id: already installed"
+  else
+    echo "[$n/${#want}] $id: installing"
+    code --install-extension "$id" --force >/dev/null || { echo "vscode-config: failed to install $id" >&2; failed+=("$id"); }
+  fi
+done
+
+if (( ${#failed} )); then
+  echo "vscode-config: ${#failed} extension(s) failed: ${failed[*]}" >&2
+  exit 1
+fi

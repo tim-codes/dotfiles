@@ -58,9 +58,11 @@ if [ -d "$HOME/.claude-personal" ]; then
     }
     claude() { _claude_ctx "$HOME/.claude-personal" "$@"; }
     claude-personal() { _claude_ctx "$HOME/.claude-personal" "$@"; }
-    # Gaia remote planner: twin of fish's claude-gaia-remote (functions/claude-gaia-remote.fish).
-    # The token comes from ESC for this claude process only; never written to disk.
-    claude-gaia-remote() {
+    # Gaia remote planner: twin of fish's __claude_gaia (functions/__claude_gaia.fish).
+    # $1 is the context dir. The token comes from ESC for this claude process only;
+    # never written to disk.
+    _claude_gaia() {
+        local dir="$1"; shift
         local label tok
         # The token's label is this Mac's tailnet name (e.g. tims-macbook-air), not
         # `hostname -s` (Tims-Air). GAIA_REMOTE_LABEL overrides.
@@ -72,16 +74,20 @@ if [ -d "$HOME/.claude-personal" ]; then
             [[ -n "$ts" ]] && label="$("$ts" status --self --json 2>/dev/null | jq -r '.Self.DNSName // empty')" && label="${label%%.*}"
         fi
         if [[ -z "$label" ]]; then
-            print -u2 "claude-gaia-remote: cannot tell this Mac's tailnet name (is Tailscale running?); set GAIA_REMOTE_LABEL, e.g. tims-macbook-air"
+            print -u2 "claude-gaia: cannot tell this Mac's tailnet name (is Tailscale running?); set GAIA_REMOTE_LABEL, e.g. tims-macbook-air"
             return 1
         fi
         tok="$(pulumi env get exxo/gaia/tfo "remotePlanner.$label.token" --value string --show-secrets 2>/dev/null)"
         if [[ -z "$tok" ]]; then
-            print -u2 "claude-gaia-remote: no token at exxo/gaia/tfo remotePlanner.$label.token (mint it on tims-macbook-pro: just -f deploy/ops.Justfile remote-planner-token $label; check \`pulumi whoami\`)"
+            print -u2 "claude-gaia: no token at exxo/gaia/tfo remotePlanner.$label.token (mint it on tims-macbook-pro: just -f deploy/ops.Justfile remote-planner-token $label; check \`pulumi whoami\`)"
             return 1
         fi
-        GAIA_REMOTE_TOKEN="$tok" _claude_ctx "$HOME/.claude-personal" "$@"
+        GAIA_REMOTE_TOKEN="$tok" _claude_ctx "$dir" "$@"
     }
+    claude-gaia() { _claude_gaia "$HOME/.claude-personal" "$@"; }
+    claude-personal-gaia() { _claude_gaia "$HOME/.claude-personal" "$@"; }
+    claude-exxo-gaia() { _claude_gaia "$HOME/.claude-exxo" "$@"; }
+    claude-reserve-gaia() { _claude_gaia "$HOME/.claude-reserve" "$@"; }
     # reserve: the second personal Max subscription, fully separate durable
     # state (see claude-reserve in common.fish).
     claude-reserve() { _claude_ctx "$HOME/.claude-reserve" "$@"; }
