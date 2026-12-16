@@ -1,0 +1,59 @@
+# Installed unpinned by scripts/vscode-config. Captured from the M2 Max, then pruned:
+# unused colour/icon themes, remote-wsl (Windows only), the deprecated Azure Account
+# extension and the Azure pack (the individual Azure extensions stay), Edge devtools.
+
+# theme (workbench.colorTheme, iconTheme, productIconTheme in settings.json)
+catppuccin.catppuccin-vsc
+catppuccin.catppuccin-vsc-icons
+helgardrichard.helium-icon-theme
+pkief.material-product-icons
+
+# AI
+github.copilot
+github.copilot-chat
+
+# JS / TS / web
+bradlc.vscode-tailwindcss
+christian-kohler.path-intellisense
+dbaeumer.vscode-eslint
+esbenp.prettier-vscode
+mikestead.dotenv
+mrmlnc.vscode-json5
+prisma.prisma
+
+# languages and infra
+bmalehorn.vscode-fish
+dotjoshjohnson.xml
+golang.go
+hashicorp.terraform
+ms-python.black-formatter
+ms-python.debugpy
+ms-python.python
+ms-python.vscode-pylance
+redhat.ansible
+redhat.vscode-xml
+redhat.vscode-yaml
+skellock.just
+skyapps.fish-vscode
+zamerick.vscode-caddyfile-syntax
+zxh404.vscode-proto3
+
+# containers and Kubernetes
+ms-azuretools.vscode-docker
+ms-kubernetes-tools.vscode-kubernetes-tools
+ms-vscode-remote.remote-containers
+
+# Azure
+ms-azuretools.azure-dev
+ms-azuretools.vscode-azureappservice
+ms-azuretools.vscode-azurecontainerapps
+ms-azuretools.vscode-azurefunctions
+ms-azuretools.vscode-azureresourcegroups
+ms-azuretools.vscode-azurestaticwebapps
+ms-azuretools.vscode-azurestorage
+ms-azuretools.vscode-azurevirtualmachines
+ms-azuretools.vscode-cosmosdb
+
+# tools
+mhutchie.git-graph
+ms-vscode.makefile-tools
