@@ -8,9 +8,8 @@ catppuccin.catppuccin-vsc-icons
 helgardrichard.helium-icon-theme
 pkief.material-product-icons
 
-# AI
-github.copilot
-github.copilot-chat
+# Copilot and Copilot Chat are built into current VS Code (github.copilot would try to
+# downgrade the built-in chat and fail), so neither is listed.
 
 # JS / TS / web
 bradlc.vscode-tailwindcss
