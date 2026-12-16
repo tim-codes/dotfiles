@@ -26,6 +26,8 @@ export PATH="$T/bin:/usr/bin:/bin:/opt/homebrew/bin"
 fail=0
 ok()  { printf 'ok:   %s\n' "$*"; }
 bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
+# setup-macbook and deps-up call the script directly, so it must be executable
+[ -x "$SCRIPT" ] && ok "script is executable" || bad "script is not executable"
 want_count=$(grep -v -E '^[[:space:]]*(#|$)' "$SRC_REPO/files/vscode/extensions.txt" | wc -l | tr -d ' ')
 
 # a: fresh machine, a pre-existing real settings.json is moved aside, everything linked, every extension installed
