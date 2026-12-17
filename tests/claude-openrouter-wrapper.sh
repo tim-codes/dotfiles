@@ -10,7 +10,9 @@ SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 FH="$T/home"
-mkdir -p "$FH/.claude-personal" "$T/bin" "$FH/proj"
+mkdir -p "$FH/.claude-personal" "$FH/.config/claude-kickoff" "$T/bin" "$FH/proj"
+# the wrappers read the canonical per-session env list from $HOME
+cp "$SRC_REPO/src/.config/claude-kickoff/session-env.list" "$FH/.config/claude-kickoff/"
 cat > "$T/bin/claude" <<'STUB'
 #!/bin/sh
 echo "cfg=${CLAUDE_CONFIG_DIR-UNSET}"

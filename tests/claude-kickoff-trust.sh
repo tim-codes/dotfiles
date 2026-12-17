@@ -33,6 +33,7 @@ echo started >"$STARTED"
 EOF2
 chmod +x "$BIN/claude"
 export CLAUDE_KICKOFF_CONTEXTS="$SRC_REPO/src/.config/claude-kickoff/contexts.toml"
+export CLAUDE_SESSION_ENV_LIST="$SRC_REPO/src/.config/claude-kickoff/session-env.list"
 unset CLAUDE_KICKOFF_NO_TRUST_CHECK
 
 cat >"$CFG/.claude.json" <<EOF2
