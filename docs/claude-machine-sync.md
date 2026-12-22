@@ -65,5 +65,9 @@ above, so it never reads the rest of a context.
   Air and `~/dev/exxo/exxo-infra` on the M2.
 - A `.diverged-<host>.jsonl` copy carries the same session id as the original, so
   the resume picker can show it as a second entry.
+- The secret-name filter also applies to memory notes. A note such as
+  `1p-secret-cache.md` or `gaia-credential-naming.md` stays on the machine
+  that wrote it, while the merged `MEMORY.md` on the other machine still
+  lists it. On 22 Dec 2026, 25 such notes did not sync.
 - Both ends must run macOS, because the script relies on BSD `stat` and `date` and
   on openrsync.
