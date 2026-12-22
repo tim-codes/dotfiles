@@ -48,26 +48,29 @@ set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-Usage: claude-machine-sync --peer <host> [--dry-run | --apply]
+Usage: claude-machine-sync --peer <host> [--dry-run | --check | --apply]
   --peer <host>  ssh destination of the other Mac (required)
   --dry-run      survey and report only (the default)
+  --check        report drift only, copy nothing; exit 1 if the Macs differ, 0 if in step
   --apply        sync both ways: union, newer wins, nothing deleted, backups kept
   -h, --help     print this usage and exit
 USAGE
 }
 
-apply=0; peer=""
+apply=0; check=0; peer=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --peer) [ $# -ge 2 ] || { echo "claude-machine-sync: --peer needs a host" >&2; exit 2; }
                 peer="$2"; shift 2 ;;
         --dry-run) apply=0; shift ;;
         --apply) apply=1; shift ;;
+        --check) check=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "claude-machine-sync: unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
 [ -n "$peer" ] || { echo "claude-machine-sync: --peer <host> is required" >&2; usage >&2; exit 2; }
+if [ "$check" = 1 ] && [ "$apply" = 1 ]; then echo "claude-machine-sync: --check and --apply are exclusive" >&2; exit 2; fi
 
 FAKE="${CLAUDE_MACHINE_SYNC_FAKE_PEER_HOME:-}"
 
@@ -157,6 +160,40 @@ case "$cmd" in
             else j=0; m=0; fi
             printf '%s\t%s\t%s\n' "$c" "$j" "$m"
         done ;;
+    scanmem)  # <root>... -> rel of each memory file whose CONTENT looks like it holds a secret:
+        # a private-key header, a well-known token prefix, or a long mixed-case
+        # alphanumeric value after = or : (hex digests and UUIDs have no upper case).
+        cd "$HOME" || exit 1
+        for r in "$@"; do
+            [ -d "$r" ] && [ ! -L "$r" ] || continue
+            find "$r" -type f -path '*/memory/*' ! -name '.DS_Store' -print0 2>/dev/null |
+                xargs -0 awk '
+                    FNR == 1 { done = 0 }
+                    done { next }
+                    /-----BEGIN [A-Z ]*PRIVATE KEY-----/ ||
+                    /(sk-(ant-|proj-|live-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{20,})/ {
+                        print FILENAME; done = 1; next }
+                    {
+                        line = $0
+                        while (match(line, /[=:][ \t]*["'"'"']?[A-Za-z0-9+\/_-]{32,}/)) {
+                            v = substr(line, RSTART, RLENGTH); line = substr(line, RSTART + RLENGTH)
+                            if (v ~ /[A-Z]/ && v ~ /[a-z]/ && v ~ /[0-9]/) { print FILENAME; done = 1; break }
+                        }
+                    }' 2>/dev/null || true
+        done ;;
+    memindex)  # <root>... -> "<MEMORY.md rel>\t<target>" for each index link whose file is missing
+        cd "$HOME" || exit 1
+        for r in "$@"; do
+            [ -d "$r" ] && [ ! -L "$r" ] || continue
+            find "$r" -type f -path '*/memory/MEMORY.md' 2>/dev/null | while IFS= read -r idx; do
+                d="$(dirname "$idx")"
+                grep -oE '\]\([^)#]+\.md\)' "$idx" 2>/dev/null | sed -e 's/^](//' -e 's/)$//' | sort -u |
+                    while IFS= read -r t; do
+                        case "$t" in http*|/*) continue ;; esac
+                        [ -f "$d/$t" ] || printf '%s\t%s\n' "$idx" "$t"
+                    done
+            done
+        done ;;
     *) echo "helper: unknown command $cmd" >&2; exit 2 ;;
 esac
 HELPER_EOF
@@ -175,7 +212,7 @@ peer_run() {
 }
 
 # ---- preflight ----
-info "claude-machine-sync: $( [ "$apply" = 1 ] && echo APPLY || echo 'dry run' ), peer $peer, run $RUN"
+info "claude-machine-sync: $( if [ "$apply" = 1 ]; then echo APPLY; elif [ "$check" = 1 ]; then echo check; else echo "dry run"; fi ), peer $peer, run $RUN"
 if [ -z "$FAKE" ]; then
     ssh "${SSH_OPTS[@]}" "$peer" "mkdir -p $STATE_REL/runs/$RUN" || die "cannot reach $peer over ssh (BatchMode)"
     ssh "${SSH_OPTS[@]}" "$peer" "cat > $STATE_REL/runs/$RUN/helper.sh" < "$HELPER" || die "cannot install the helper on $peer"
@@ -286,6 +323,20 @@ echo "  other memory files differing (newer wins, other backed up): $(( $(ncls n
 cls newer-local | sed 's/^/    newer here: /'
 cls newer-peer | sed 's/^/    newer on peer: /'
 
+# ---- memory content scan ----
+# Memory notes sync whatever their name says; this is the safety net. A memory file
+# whose content looks like it holds a secret value is not copied (either way) and not
+# merged, and is reported so it can be fixed at the source.
+local_run scanmem ${CTX_ROOTS[@]+"${CTX_ROOTS[@]}"} > "$WORK/flagged.local"
+peer_run scanmem ${CTX_ROOTS[@]+"${CTX_ROOTS[@]}"} < /dev/null > "$WORK/flagged.peer"
+sort -u "$WORK/flagged.local" "$WORK/flagged.peer" > "$WORK/flagged.list"
+echo "  memory files held back (content looks like a secret value): $(wc -l < "$WORK/flagged.list" | tr -d ' ')"
+sed 's/^/    held back: /' "$WORK/flagged.list"
+if [ -s "$WORK/flagged.list" ]; then
+    awk -F'\t' 'NR == FNR { f[tolower($0)] = 1; next } !(tolower($2) in f) && !(tolower($3) in f)' \
+        "$WORK/flagged.list" "$WORK/classes.tsv" > "$WORK/classes.tmp" && mv "$WORK/classes.tmp" "$WORK/classes.tsv"
+fi
+
 # ---- merge files outside the contexts (fs-breach-log) ----
 for f in "${MERGE_FILES[@]}"; do
     lk="$(kind local "$f")"; pk="$(kind peer "$f")"
@@ -294,13 +345,21 @@ for f in "${MERGE_FILES[@]}"; do
 done
 
 # ---- rsync filters ----
-# Order matters: first match wins. Build/git dirs out, then every other directory in
-# (so a project slug with "auth" in it is still traversed), then secret-looking files
-# and runtime junk out, then everything else in.
+# Order matters: first match wins. The per-root exclude file (conflicts handled
+# explicitly, memory files whose content looks secret) comes first on the command line;
+# then build/git dirs out, every other directory in (so a project slug with "auth" in it
+# is still traversed), runtime junk out, memory notes in (their names may say "secret"
+# or "credential", but memory holds references, never values, and the content scan
+# above has already held back any that look otherwise), secret-looking names out, and
+# everything else in.
 BUILD_EXCLUDES=(
     --exclude=node_modules/ --exclude=.git/ --exclude=.turbo/ --exclude=.next/
     --exclude=__pycache__/ --exclude=.venv/ --exclude=venv/ --exclude=.pnpm-store/ --exclude=target/
 )
+JUNK_EXCLUDES=(
+    --exclude='*.lock' --exclude=.DS_Store --exclude='*.diverged-*' --exclude='*.machine-sync-*'
+)
+MEMORY_INCLUDE=(--include='memory/*.md')
 FILE_EXCLUDES=(
     --exclude='*token*' --exclude='*Token*' --exclude='*TOKEN*'
     --exclude='*secret*' --exclude='*Secret*' --exclude='*SECRET*'
@@ -309,9 +368,8 @@ FILE_EXCLUDES=(
     --exclude=.claude.json --exclude=.credentials.json
     --exclude='*.key' --exclude='*.pem' --exclude='*.p12' --exclude='id_rsa*' --exclude='id_ed25519*'
     --exclude=.env --exclude='.env.*' --exclude='*.env' --exclude=.envrc --exclude=.npmrc
-    --exclude='*.lock' --exclude=.DS_Store --exclude='*.diverged-*' --exclude='*.machine-sync-*'
 )
-FILTERS=("${BUILD_EXCLUDES[@]}" --include='*/' "${FILE_EXCLUDES[@]}")
+FILTERS=("${BUILD_EXCLUDES[@]}" --include='*/' "${JUNK_EXCLUDES[@]}" "${MEMORY_INCLUDE[@]}" "${FILE_EXCLUDES[@]}")
 
 # Per-root exclude file: the conflict paths handled explicitly (anchored to the root), in
 # both machines' spelling, since rsync patterns are case-sensitive.
@@ -321,6 +379,7 @@ exclude_file() {
     awk -F'\t' -v root="$root/" '$1 ~ /^(grow-pull|grow-push|diverged|merge|same)$/ && index($2, root) == 1 {
         print "/" substr($2, length(root) + 1)
         if ($3 != $2) print "/" substr($3, length(root) + 1) }' "$WORK/classes.tsv" > "$out"
+    awk -v root="$root/" 'index($0, root) == 1 { print "/" substr($0, length(root) + 1) }' "$WORK/flagged.list" >> "$out"
     echo "$out"
 }
 # Files of one class under a root, relative to it (for --files-from), in the spelling of
@@ -356,7 +415,7 @@ run_ticker() {
 # Count itemised file lines: new and updated (an update means the old file was backed up).
 tally() { awk '$1 ~ /^[<>]f/ { if ($1 ~ /\+\+\+\+\+\+\+/) n++; else u++ } END { printf "%d new, %d updated", n, u }' "$1"; }
 
-TOTAL_FAIL=0
+TOTAL_FAIL=0; ABSENT=0
 info "Directories ($([ "$apply" = 1 ] && echo syncing || echo 'dry run: what would move'))"
 DRY=(); [ "$apply" = 1 ] || DRY=(-n)
 for r in ${ROOTS[@]+"${ROOTS[@]}"}; do
@@ -388,7 +447,7 @@ for r in ${ROOTS[@]+"${ROOTS[@]}"}; do
                 --exclude-from="$ex" "${FILTERS[@]}" "$(peer_spec "$r")/" "$HOME/$r/" || TOTAL_FAIL=1
             echo "    pull: $(tally "$WORK/rsync.$tag.pull")"
         else
-            echo "    pull: whole directory (absent here)"
+            echo "    pull: whole directory (absent here)"; ABSENT=$((ABSENT + 1))
         fi
     fi
     # Push: here -> peer.
@@ -403,7 +462,7 @@ for r in ${ROOTS[@]+"${ROOTS[@]}"}; do
                 --exclude-from="$ex" "${FILTERS[@]}" "$HOME/$r/" "$(peer_spec "$r")/" || TOTAL_FAIL=1
             echo "    push: $(tally "$WORK/rsync.$tag.push")"
         else
-            echo "    push: whole directory (absent on the peer)"
+            echo "    push: whole directory (absent on the peer)"; ABSENT=$((ABSENT + 1))
         fi
     fi
 done
@@ -411,7 +470,7 @@ done
 # Top-level notes in ~/claude: *.md only (fs-breach-log.md is merged below).
 if [ "$(kind local "$NOTES")" = dir ] && [ "$(kind peer "$NOTES")" = dir ]; then
     # Secret-looking names out first, then only top-level *.md (no directories).
-    NOTE_FILTERS=("${FILE_EXCLUDES[@]}" --exclude=fs-breach-log.md --include='/*.md' --exclude='*')
+    NOTE_FILTERS=("${JUNK_EXCLUDES[@]}" "${FILE_EXCLUDES[@]}" --exclude=fs-breach-log.md --include='/*.md' --exclude='*')
     echo "  ~/$NOTES/*.md"
     run_ticker notes-pull "$WORK/rsync.notes.pull" rsync_rsh -a -u -i ${DRY[@]+"${DRY[@]}"} --backup --backup-dir="$HOME/$BK_REL/$NOTES" \
         "${NOTE_FILTERS[@]}" "$(peer_spec "$NOTES")/" "$HOME/$NOTES/" || TOTAL_FAIL=1
@@ -454,11 +513,41 @@ info "Transcripts / memory files per context (before -> after)"
 printf '  %-26s %-24s %-24s\n' context "here ($LOCAL_HOST)" "peer ($PEER_HOST)"
 paste "$WORK/count-before.local" "$WORK/count-after.local" "$WORK/count-before.peer" "$WORK/count-after.peer" |
     awk -F'\t' '{ printf "  %-26s %5s/%-4s -> %5s/%-4s  %5s/%-4s -> %5s/%-4s\n", $1, $2, $3, $5, $6, $8, $9, $11, $12 }'
+
+# Every MEMORY.md link should resolve to a file beside it, on both machines.
+info "Memory index links that do not resolve"
+local_run memindex ${CTX_ROOTS[@]+"${CTX_ROOTS[@]}"} > "$WORK/dangling.local"
+peer_run memindex ${CTX_ROOTS[@]+"${CTX_ROOTS[@]}"} < /dev/null > "$WORK/dangling.peer"
+DANGLING=$(( $(wc -l < "$WORK/dangling.local") + $(wc -l < "$WORK/dangling.peer") ))
+echo "  here: $(wc -l < "$WORK/dangling.local" | tr -d ' '), peer: $(wc -l < "$WORK/dangling.peer" | tr -d ' ')"
+awk -F'\t' '{ print "    here: " $1 " -> " $2 }' "$WORK/dangling.local"
+awk -F'\t' '{ print "    peer: " $1 " -> " $2 }' "$WORK/dangling.peer"
+
 if [ "$apply" = 1 ]; then
     echo "  backups of anything replaced: ~/$BK_REL on each machine (absent if nothing was replaced)"
 else
-    echo "  dry run: nothing changed. Re-run with --apply to sync."
+    echo "  nothing changed$([ "$check" = 1 ] || echo '. Re-run with --apply to sync')."
 fi
 echo "  run files (names and counts only): ${WORK/#$HOME/~}"
 [ "$TOTAL_FAIL" = 0 ] || { warn "one or more transfers failed — see the run files"; exit 1; }
+
+if [ "$check" = 1 ]; then
+    # Drift: anything a sync would still move or merge, or a dangling index link.
+    # Diverged transcripts count every time (they stay two files by design), and the
+    # merge files count only when their contents differ.
+    moves=$(cat "$WORK"/rsync.*.pull "$WORK"/rsync.*.push 2>/dev/null | awk '$1 ~ /^[<>]f/' | wc -l | tr -d ' ')
+    conflicts=$(awk -F'\t' '$1 ~ /^(grow-pull|grow-push|diverged|merge|newer-local|newer-peer)$/' "$WORK/classes.tsv" | wc -l | tr -d ' ')
+    mf=0
+    for f in "${MERGE_FILES[@]}"; do
+        a="$(local_run cat "$f" | shasum)"; b="$(peer_run cat "$f" < /dev/null | shasum)"
+        [ "$a" = "$b" ] || mf=$((mf + 1))
+    done
+    info "Check: $moves file(s) to move, $ABSENT directory(ies) missing on one side, $conflicts conflict(s), $mf notes file(s) to merge, $DANGLING dangling index link(s)"
+    if [ $((moves + ABSENT + conflicts + mf + DANGLING)) -gt 0 ]; then
+        warn "the Macs have drifted — run with --apply"
+        exit 1
+    fi
+    info "In step"
+    exit 0
+fi
 info "Done"

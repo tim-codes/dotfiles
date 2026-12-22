@@ -49,6 +49,11 @@ old "$L/.claude-reserve/projects/-Users-tim-Claude/memory/MEMORY.md"
 # Memory file differing: local newer
 echo 'peer old' > "$RP/memory/note.md"; old "$RP/memory/note.md"
 echo 'local new' > "$R/memory/note.md"
+# Memory notes: a secret-sounding NAME syncs; a secret-looking VALUE is held back
+echo 'The prod Mongo credential lives in 1Password item "h2gc mongo".' > "$R/memory/h2gc-prod-mongo-credential.md"
+printf 'api key: %s\n' "sk-ant-FAKEfakeFAKEfake0123456789abcdef" > "$R/memory/leaky-note.md"
+printf 'value = %s\n' "AbCdEfGh0123456789IjKlMnOp45678QrSt" > "$RP/memory/leaky-peer.md"
+echo 'commit: 0123456789abcdef0123456789abcdef01234567' > "$R/memory/hex-is-fine.md"
 # Never copied
 echo t > "$R/my-token.txt"; echo h > "$L/.claude-reserve/history.jsonl"
 echo '{"peer":true}' > "$P/.claude-reserve/settings.json"
@@ -93,6 +98,11 @@ for f in "$L/.claude-reserve/projects/-Users-tim-Claude/memory/MEMORY.md" "$P/.c
 done
 check "memory file: newer (local) wins on peer" grep -q 'local new' "$RP/memory/note.md"
 check "memory file: older peer copy backed up" bash -c "grep -rq 'peer old' '$P/.local/state/claude-machine-sync/backup'"
+check "memory note with a secret-sounding name syncs" test -f "$RP/memory/h2gc-prod-mongo-credential.md"
+check "memory note holding a token-like value is held back" test ! -e "$RP/memory/leaky-note.md"
+check "peer memory note with a high-entropy value is held back" test ! -e "$R/memory/leaky-peer.md"
+check "hex digest is not mistaken for a secret" test -f "$RP/memory/hex-is-fine.md"
+check "held-back notes are reported" bash -c "grep -q 'held back: .*leaky-note.md' '$T/out' && grep -q 'held back: .*leaky-peer.md' '$T/out'"
 check "secret-named file not pushed" test ! -e "$RP/my-token.txt"
 check "history.jsonl not pushed" test ! -e "$P/.claude-reserve/history.jsonl"
 check "settings.json untouched" grep -q '"peer"' "$P/.claude-reserve/settings.json"
@@ -114,5 +124,25 @@ run --apply; rc=$?
 check "second apply exits 0" test "$rc" = 0
 check "second run: no new or updated files" bash -c "! grep -E '(pull|push): [1-9]|[1-9][0-9]* updated' '$T/out'"
 check "second run: no MEMORY.md merge needed" grep -q 'MEMORY.md to merge (union of lines):                0' "$T/out"
+
+# --check: drift (the diverged transcript stays two files by design) -> exit 1, copies nothing
+echo new > "$L/scratch/claude/x/later.md"
+run --check; rc=$?
+check "--check reports drift with exit 1" test "$rc" = 1
+check "--check copies nothing" test ! -e "$P/scratch/claude/x/later.md"
+check "--check and --apply are exclusive" bash -c "HOME='$L' CLAUDE_MACHINE_SYNC_FAKE_PEER_HOME='$P' '$SYNC' --peer fake --check --apply >/dev/null 2>&1; [ \$? = 2 ]"
+# In step once the diverged pair and the leaky notes are gone
+rm -f "$R"/div* "$RP"/div* "$R/memory/leaky-note.md" "$RP/memory/leaky-peer.md"
+for n in a s b; do echo "$n" > "$R/memory/$n.md"; done   # the index entries' targets
+for n in c1 c2; do echo "$n" > "$L/.claude-reserve/projects/-Users-tim-Claude/memory/$n.md"; done
+run --apply
+run --check; rc=$?
+[ "$rc" = 0 ] || cat "$T/out"
+check "--check exits 0 when in step" test "$rc" = 0
+# A dangling MEMORY.md link counts as drift
+echo '- [gone](gone.md)' >> "$R/memory/MEMORY.md"; cp "$R/memory/MEMORY.md" "$RP/memory/MEMORY.md"
+run --check; rc=$?
+check "dangling index link reported" bash -c "grep -q 'MEMORY.md -> gone.md' '$T/out'"
+check "dangling index link is drift" test "$rc" = 1
 
 exit "$fail"
