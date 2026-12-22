@@ -51,6 +51,19 @@ packages=(
 # third-party packages keep the guard and are reported below when held back.
 exempt=(--config.minimumReleaseAgeExclude='@exxo-labs/*')
 
+# The layout settings below need pnpm 12.25.0 or later (`pnpm config set` with
+# a dotted key). pnpm comes from Homebrew, so scripts/brew-update upgrades it.
+autoload -Uz is-at-least
+minPnpm=12.25.0
+pnpmVersion=$(pnpm --version) || {
+  echo "pnpm-globals: FAILED: pnpm --version" >&2
+  exit 1
+}
+if ! is-at-least "$minPnpm" "$pnpmVersion"; then
+  echo "pnpm-globals: FAILED: pnpm $pnpmVersion is older than $minPnpm; upgrade it with scripts/brew-update (deps-up runs that first)" >&2
+  exit 1
+fi
+
 # name of "name@tag" (the scope's leading @ is not a separator)
 pkgName() { print -r -- "${1%@*}"; }
 
