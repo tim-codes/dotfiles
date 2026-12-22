@@ -1,0 +1,456 @@
+#!/bin/bash
+# Sync Claude Code working state between two of Tim's Macs, both ways, as a union:
+# session transcripts (incl. subagent transcripts), auto-memory, plans, todos and
+# task lists of every account context, the durable session scratch, and the plain
+# session notes in ~/claude. A new session on either machine then starts with the
+# same history and memory as a baseline.
+#
+# Nothing is ever deleted and nothing newer is overwritten:
+#   * every rsync pass runs with --update (a newer file on the receiver wins) and
+#     no --delete; a file that is replaced is first moved to the receiver's
+#     ~/.local/state/claude-machine-sync/backup/<run>/<path> (--backup-dir).
+#   * transcripts (*.jsonl) are append-only, so mtime is not trusted for them:
+#     where both sides hold one and the sizes differ, the shorter one is checked
+#     to be a prefix of the longer; if it is, the longer copy wins (old one backed
+#     up); if not, the two have diverged and each side keeps its own and also
+#     receives the other's as <name>.diverged-<host>.jsonl. Both are reported.
+#   * memory index files (memory/MEMORY.md) and ~/claude/fs-breach-log.md are
+#     merged as a union of lines (local order first, then lines only the peer
+#     has), never replaced; each side's old copy is backed up.
+#   * other memory files that differ: the newer wins, the older is backed up,
+#     and they are listed.
+#
+# What is NOT copied, by construction (an allow-list of subdirectories, plus
+# filters): credentials and login state (.credentials.json, .claude.json, any
+# file named *token*, *secret*, *auth*, *credential*, keys, .env files), the
+# per-context settings.json and CLAUDE.md that claude-sync builds from this repo,
+# plugin caches, lock files, shell snapshots, statsig/telemetry, IDE locks,
+# history.jsonl and every other runtime file of a context. An overlay subdir that
+# is a symlink on either side (exxo-personal -> exxo, see claude-sync) is skipped:
+# its data is synced through the context it points at. A context is only synced
+# when its directory exists on both machines (run scripts/claude-contexts first).
+# Build output and git internals inside scratch (node_modules/, .git/, .turbo/,
+# .next/, __pycache__/, .venv/, target/) are skipped: they are reproducible.
+#
+# Usage:
+#   claude-machine-sync --peer <host>            dry run (the default): survey both
+#                                                sides and print what would move
+#   claude-machine-sync --peer <host> --apply    do it
+#   claude-machine-sync -h | --help
+# <host> is an ssh destination (e.g. macbook-m2max); ssh runs with BatchMode, so
+# key auth must already work. macOS on both ends (BSD stat/date, openrsync).
+#
+# Every run writes its file lists (names only, never contents) and rsync's
+# itemised output to ~/.local/state/claude-machine-sync/runs/<run>/.
+# Env (tests): CLAUDE_MACHINE_SYNC_FAKE_PEER_HOME=<dir> makes the "peer" that
+# directory on this machine, so the whole flow runs without ssh.
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+Usage: claude-machine-sync --peer <host> [--dry-run | --apply]
+  --peer <host>  ssh destination of the other Mac (required)
+  --dry-run      survey and report only (the default)
+  --apply        sync both ways: union, newer wins, nothing deleted, backups kept
+  -h, --help     print this usage and exit
+USAGE
+}
+
+apply=0; peer=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --peer) [ $# -ge 2 ] || { echo "claude-machine-sync: --peer needs a host" >&2; exit 2; }
+                peer="$2"; shift 2 ;;
+        --dry-run) apply=0; shift ;;
+        --apply) apply=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "claude-machine-sync: unknown argument: $1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+[ -n "$peer" ] || { echo "claude-machine-sync: --peer <host> is required" >&2; usage >&2; exit 2; }
+
+FAKE="${CLAUDE_MACHINE_SYNC_FAKE_PEER_HOME:-}"
+
+# Account contexts (scripts/claude-contexts) and the per-session data kept in each.
+CONTEXTS=(.claude .claude-personal .claude-reserve .claude-exxo .claude-exxo-personal .claude-exxo-openrouter)
+CONTEXT_SUBDIRS=(projects plans todos tasks)
+SCRATCH=scratch/claude
+NOTES=claude                         # ~/claude: only the plain notes below
+NOTE_DIRS=(claude/handoffs claude/briefs claude/kickoffs)
+MERGE_FILES=(claude/fs-breach-log.md)  # union-of-lines merge
+
+RUN="$(date +%Y%m%dT%H%M%S)"
+STATE_REL=.local/state/claude-machine-sync
+BK_REL="$STATE_REL/backup/$RUN"
+STATE="$HOME/$STATE_REL"
+WORK="$STATE/runs/$RUN"
+mkdir -p "$WORK"
+
+info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33mwarn:\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# One run at a time on this machine.
+LOCK="$STATE/lock"
+mkdir "$LOCK" 2>/dev/null || die "another claude-machine-sync holds $LOCK (remove it if no run is active)"
+# Short socket path: macOS caps Unix socket paths at 104 bytes.
+SSH_CM="/tmp/cms-%C"
+SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o ControlMaster=auto -o "ControlPath=$SSH_CM" -o ControlPersist=120)
+cleanup() {
+    rmdir "$LOCK" 2>/dev/null || true
+    [ -n "$FAKE" ] || ssh "${SSH_OPTS[@]}" -O exit "$peer" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# ---- the helper: the same small program runs on both machines ----
+# Arguments are relative paths under $HOME (checked to be plain), so the remote
+# login shell (zsh or fish) never has to interpret anything.
+HELPER="$WORK/helper.sh"
+cat > "$HELPER" <<'HELPER_EOF'
+set -u
+cmd="$1"; shift
+case "$cmd" in
+    whoami) printf '%s\t%s\n' "$HOME" "$(hostname -s)" ;;
+    kinds)  # <rel>... -> "<rel>\t<dir|link|file|absent>"
+        for r in "$@"; do
+            if [ -L "$HOME/$r" ]; then k=link
+            elif [ -d "$HOME/$r" ]; then k=dir
+            elif [ -f "$HOME/$r" ]; then k=file
+            else k=absent; fi
+            printf '%s\t%s\n' "$r" "$k"
+        done ;;
+    manifest)  # <root>... -> "<size>\t<mtime>\t<rel>" for transcripts and memory files
+        cd "$HOME" || exit 1
+        for r in "$@"; do
+            [ -d "$r" ] && [ ! -L "$r" ] || continue
+            find "$r" -type f \( -name '*.jsonl' -o -path '*/memory/*' \) \
+                ! -name '*.diverged-*' ! -name '*.machine-sync-*' ! -name '.DS_Store' \
+                -exec stat -f '%z%t%m%t%N' {} + 2>/dev/null || true
+        done ;;
+    hash)  # stdin "<bytes|all>\t<rel>" -> "<sha1>\t<rel>" (sha1 of the first <bytes>)
+        while IFS="$(printf '\t')" read -r n rel; do
+            if [ ! -f "$HOME/$rel" ]; then h=missing
+            elif [ "$n" = all ]; then h="$(shasum < "$HOME/$rel" | cut -d' ' -f1)"
+            else h="$(head -c "$n" "$HOME/$rel" | shasum | cut -d' ' -f1)"; fi
+            printf '%s\t%s\n' "$h" "$rel"
+        done ;;
+    cat) [ -f "$HOME/$1" ] && cat "$HOME/$1" || true ;;
+    put)  # <rel> <backup-rel> <mtime|-> : stdin -> file; an existing, different file is backed up first
+        rel="$1"; bk="$2"; mt="$3"; dst="$HOME/$rel"
+        mkdir -p "$(dirname "$dst")"
+        tmp="$dst.machine-sync-$$"
+        cat > "$tmp"
+        if [ -e "$dst" ]; then
+            if cmp -s "$tmp" "$dst"; then rm -f "$tmp"; exit 0; fi
+            mkdir -p "$(dirname "$HOME/$bk/$rel")"
+            cp -p "$dst" "$HOME/$bk/$rel"
+        fi
+        mv "$tmp" "$dst"
+        [ "$mt" = - ] || touch -m -t "$(date -r "$mt" +%Y%m%d%H%M.%S)" "$dst"
+        echo written ;;
+    count)  # <ctx>... -> "<ctx>\t<transcripts>\t<memory files>" (a symlinked projects counts as 0)
+        for c in "$@"; do
+            p="$HOME/$c/projects"
+            if [ -d "$p" ] && [ ! -L "$p" ]; then
+                j="$(find "$p" -type f -name '*.jsonl' | wc -l | tr -d ' ')"
+                m="$(find "$p" -type f -path '*/memory/*' ! -name '.DS_Store' | wc -l | tr -d ' ')"
+            else j=0; m=0; fi
+            printf '%s\t%s\t%s\n' "$c" "$j" "$m"
+        done ;;
+    *) echo "helper: unknown command $cmd" >&2; exit 2 ;;
+esac
+HELPER_EOF
+
+plain_rel() { case "$1" in *[!A-Za-z0-9._/-]*|/*|*..*) return 1 ;; esac; return 0; }
+
+local_run() { bash "$HELPER" "$@"; }
+peer_run() {
+    local a
+    for a in "$@"; do plain_rel "$a" || [ "$a" = - ] || die "refusing an argument that is not a plain path: $a"; done
+    if [ -n "$FAKE" ]; then
+        HOME="$FAKE" bash "$HELPER" "$@"
+    else
+        ssh "${SSH_OPTS[@]}" "$peer" bash "$STATE_REL/runs/$RUN/helper.sh" "$@"
+    fi
+}
+
+# ---- preflight ----
+info "claude-machine-sync: $( [ "$apply" = 1 ] && echo APPLY || echo 'dry run' ), peer $peer, run $RUN"
+if [ -z "$FAKE" ]; then
+    ssh "${SSH_OPTS[@]}" "$peer" "mkdir -p $STATE_REL/runs/$RUN" || die "cannot reach $peer over ssh (BatchMode)"
+    ssh "${SSH_OPTS[@]}" "$peer" "cat > $STATE_REL/runs/$RUN/helper.sh" < "$HELPER" || die "cannot install the helper on $peer"
+    RSH="ssh ${SSH_OPTS[*]}"
+fi
+IFS=$'\t' read -r PEER_HOME PEER_HOST < <(peer_run whoami < /dev/null)
+LOCAL_HOST="$(hostname -s)"
+[ -n "${PEER_HOME:-}" ] || die "could not read the peer's \$HOME"
+plain_rel "${PEER_HOST#/}" || die "unexpected peer hostname"
+echo "  local $LOCAL_HOST ($HOME), peer $PEER_HOST ($PEER_HOME)"
+echo "  run files: ${WORK/#$HOME/~}"
+
+# rsync endpoint for a path relative to the peer's home.
+peer_spec() { if [ -n "$FAKE" ]; then printf '%s/%s' "$FAKE" "$1"; else printf '%s:%s/%s' "$peer" "$PEER_HOME" "$1"; fi; }
+rsync_rsh() { if [ -n "$FAKE" ]; then rsync "$@"; else rsync -e "$RSH" "$@"; fi; }
+
+# ---- decide which roots to sync ----
+cands=("$SCRATCH" "$NOTES" "${NOTE_DIRS[@]}" "${MERGE_FILES[@]}")
+for c in "${CONTEXTS[@]}"; do
+    cands+=("$c")
+    for s in "${CONTEXT_SUBDIRS[@]}"; do cands+=("$c/$s"); done
+done
+local_run kinds "${cands[@]}" > "$WORK/kinds.local"
+peer_run kinds "${cands[@]}" < /dev/null > "$WORK/kinds.peer"
+kind() { awk -F'\t' -v r="$2" '$1 == r { print $2 }' "$WORK/kinds.$1"; }
+
+ROOTS=()          # directories synced with rsync (both ways)
+CTX_ROOTS=()      # the context subset, checked for transcript/memory conflicts
+SYNC_CTX=()
+info "Survey"
+for c in "${CONTEXTS[@]}"; do
+    lk="$(kind local "$c")"; pk="$(kind peer "$c")"
+    if [ "$lk" != dir ] || [ "$pk" != dir ]; then
+        [ "$lk" = absent ] && [ "$pk" = absent ] && continue
+        echo "  ~/$c: skipped (local: $lk, peer: $pk; a context must exist on both — run scripts/claude-contexts)"
+        continue
+    fi
+    SYNC_CTX+=("$c")
+    for s in "${CONTEXT_SUBDIRS[@]}"; do
+        r="$c/$s"; lk="$(kind local "$r")"; pk="$(kind peer "$r")"
+        if [ "$lk" = link ] || [ "$pk" = link ]; then
+            echo "  ~/$r: skipped (symlink on $( [ "$lk" = link ] && echo local || echo peer ): an overlay, synced through its target)"
+        elif [ "$lk" = file ] || [ "$pk" = file ]; then
+            warn "$HOME/$r is a file on one side — skipped"
+        elif [ "$lk" = absent ] && [ "$pk" = absent ]; then
+            :
+        else
+            ROOTS+=("$r"); CTX_ROOTS+=("$r")
+        fi
+    done
+done
+for r in "$SCRATCH" "${NOTE_DIRS[@]}"; do
+    lk="$(kind local "$r")"; pk="$(kind peer "$r")"
+    if [ "$lk" = link ] || [ "$pk" = link ]; then echo "  ~/$r: skipped (symlink on one side)"
+    elif [ "$lk" = dir ] || [ "$pk" = dir ]; then ROOTS+=("$r"); fi
+done
+echo "  roots: ${#ROOTS[@]} directories"
+
+# ---- counts before ----
+local_run count ${SYNC_CTX[@]+"${SYNC_CTX[@]}"} > "$WORK/count-before.local"
+peer_run count ${SYNC_CTX[@]+"${SYNC_CTX[@]}"} < /dev/null > "$WORK/count-before.peer"
+
+# ---- transcript and memory conflicts ----
+info "Conflict check (transcripts and memory present on both sides)"
+local_run manifest ${CTX_ROOTS[@]+"${CTX_ROOTS[@]}"} > "$WORK/manifest.local"
+peer_run manifest ${CTX_ROOTS[@]+"${CTX_ROOTS[@]}"} < /dev/null > "$WORK/manifest.peer"
+# both.tsv: rel  lsize lmtime  psize pmtime  — only where both exist and differ in size or mtime
+awk -F'\t' 'NR == FNR { s[$3] = $1; m[$3] = $2; next }
+            ($3 in s) && (s[$3] != $1 || m[$3] != $2) { printf "%s\t%s\t%s\t%s\t%s\n", $3, s[$3], m[$3], $1, $2 }' \
+    "$WORK/manifest.local" "$WORK/manifest.peer" > "$WORK/both.tsv"
+# Hash requests: a transcript whose sizes differ -> the shorter side hashes all of it, the
+# longer side hashes the same number of leading bytes; anything else -> both hash all.
+awk -F'\t' '{ rel = $1; ls = $2 + 0; ps = $4 + 0; if (rel ~ /\.jsonl$/ && ls != ps) n = (ls < ps) ? "all" : ps; else n = "all"; printf "%s\t%s\n", n, rel }' \
+    "$WORK/both.tsv" > "$WORK/hashreq.local"
+awk -F'\t' '{ rel = $1; ls = $2 + 0; ps = $4 + 0; if (rel ~ /\.jsonl$/ && ls != ps) n = (ps < ls) ? "all" : ls; else n = "all"; printf "%s\t%s\n", n, rel }' \
+    "$WORK/both.tsv" > "$WORK/hashreq.peer"
+local_run hash < "$WORK/hashreq.local" > "$WORK/hash.local"
+peer_run hash < "$WORK/hashreq.peer" > "$WORK/hash.peer"
+# Classify: grow-pull / grow-push (one transcript extends the other), same (content
+# equal, only mtime differs), diverged, merge (MEMORY.md), newer (other memory file).
+paste "$WORK/both.tsv" "$WORK/hash.local" "$WORK/hash.peer" | awk -F'\t' '
+    { rel = $1; ls = $2 + 0; lm = $3 + 0; ps = $4 + 0; pm = $5 + 0; lh = $6; ph = $8
+      if ($7 != rel || $9 != rel) { print "error\t" rel; next }
+      if (rel ~ /\.jsonl$/) {
+          if (lh == ph) { if (ls == ps) print "same\t" rel; else if (ps > ls) print "grow-pull\t" rel; else print "grow-push\t" rel }
+          else print "diverged\t" rel
+      } else if (rel ~ /\/memory\/MEMORY\.md$/) {
+          if (lh != ph) print "merge\t" rel; else print "same\t" rel
+      } else {
+          if (lh == ph) print "same\t" rel; else print "newer-" ((lm >= pm) ? "local" : "peer") "\t" rel
+      } }' > "$WORK/classes.tsv"
+grep -q '^error' "$WORK/classes.tsv" && die "hash lists out of step — see $WORK/classes.tsv"
+cls() { awk -F'\t' -v c="$1" '$1 == c { print $2 }' "$WORK/classes.tsv"; }
+ncls() { cls "$1" | wc -l | tr -d ' '; }
+echo "  transcripts extended on the peer (pull the longer): $(ncls grow-pull)"
+echo "  transcripts extended here (push the longer):       $(ncls grow-push)"
+echo "  transcripts diverged (keep both, .diverged-<host>): $(ncls diverged)"
+cls diverged | sed 's/^/    diverged: /'
+echo "  MEMORY.md to merge (union of lines):                $(ncls merge)"
+cls merge | sed 's/^/    merge: /'
+echo "  other memory files differing (newer wins, other backed up): $(( $(ncls newer-local) + $(ncls newer-peer) ))"
+cls newer-local | sed 's/^/    newer here: /'
+cls newer-peer | sed 's/^/    newer on peer: /'
+
+# ---- merge files outside the contexts (fs-breach-log) ----
+for f in "${MERGE_FILES[@]}"; do
+    lk="$(kind local "$f")"; pk="$(kind peer "$f")"
+    [ "$lk" = file ] || [ "$pk" = file ] || continue
+    echo "merge-file	$f" >> "$WORK/classes.tsv"
+done
+
+# ---- rsync filters ----
+# Order matters: first match wins. Build/git dirs out, then every other directory in
+# (so a project slug with "auth" in it is still traversed), then secret-looking files
+# and runtime junk out, then everything else in.
+BUILD_EXCLUDES=(
+    --exclude=node_modules/ --exclude=.git/ --exclude=.turbo/ --exclude=.next/
+    --exclude=__pycache__/ --exclude=.venv/ --exclude=venv/ --exclude=.pnpm-store/ --exclude=target/
+)
+FILE_EXCLUDES=(
+    --exclude='*token*' --exclude='*Token*' --exclude='*TOKEN*'
+    --exclude='*secret*' --exclude='*Secret*' --exclude='*SECRET*'
+    --exclude='*auth*' --exclude='*Auth*' --exclude='*AUTH*'
+    --exclude='*credential*' --exclude='*Credential*'
+    --exclude=.claude.json --exclude=.credentials.json
+    --exclude='*.key' --exclude='*.pem' --exclude='*.p12' --exclude='id_rsa*' --exclude='id_ed25519*'
+    --exclude=.env --exclude='.env.*' --exclude='*.env' --exclude=.envrc --exclude=.npmrc
+    --exclude='*.lock' --exclude=.DS_Store --exclude='*.diverged-*' --exclude='*.machine-sync-*'
+)
+FILTERS=("${BUILD_EXCLUDES[@]}" --include='*/' "${FILE_EXCLUDES[@]}")
+
+# Per-root exclude file: the conflict paths handled explicitly (anchored to the root).
+exclude_file() {
+    local root="$1" out
+    out="$WORK/exclude.$(echo "$1" | tr "/" "_")"
+    awk -F'\t' -v root="$root/" '$1 ~ /^(grow-pull|grow-push|diverged|merge|same)$/ && index($2, root) == 1 {
+        print "/" substr($2, length(root) + 1) }' "$WORK/classes.tsv" > "$out"
+    echo "$out"
+}
+# Files of one class under a root, relative to it (for --files-from).
+class_files() {
+    local root="$1" class="$2" out
+    out="$WORK/files.$2.$(echo "$1" | tr "/" "_")"
+    awk -F'\t' -v root="$root/" -v c="$class" '$1 == c && index($2, root) == 1 {
+        print substr($2, length(root) + 1) }' "$WORK/classes.tsv" > "$out"
+    echo "$out"
+}
+
+# Run a long command with a progress line every 10s (elapsed, itemised lines so far).
+run_ticker() {
+    local label="$1" log="$2"; shift 2
+    "$@" < /dev/null > "$log" 2> "$log.err" &
+    local pid=$! t=0 rc
+    while kill -0 "$pid" 2>/dev/null; do
+        sleep 1; t=$((t + 1))
+        [ $((t % 10)) = 0 ] && printf '    %s: %ss, %s entries so far\n' "$label" "$t" "$(wc -l < "$log" | tr -d ' ')"
+    done
+    wait "$pid" && rc=0 || rc=$?
+    if [ "$rc" = 24 ]; then
+        echo "    $label: some files vanished during the transfer (live sessions) — fine" ; rc=0
+    fi
+    if [ "$rc" != 0 ]; then
+        warn "$label: rsync exited $rc; last errors:"
+        tail -5 "$log.err" >&2
+    fi
+    return "$rc"
+}
+
+# Count itemised file lines: new and updated (an update means the old file was backed up).
+tally() { awk '$1 ~ /^[<>]f/ { if ($1 ~ /\+\+\+\+\+\+\+/) n++; else u++ } END { printf "%d new, %d updated", n, u }' "$1"; }
+
+TOTAL_FAIL=0
+info "Directories ($([ "$apply" = 1 ] && echo syncing || echo 'dry run: what would move'))"
+DRY=(); [ "$apply" = 1 ] || DRY=(-n)
+for r in ${ROOTS[@]+"${ROOTS[@]}"}; do
+    tag="$(echo "$r" | tr '/' '_')"
+    ex="$(exclude_file "$r")"
+    lk="$(kind local "$r")"; pk="$(kind peer "$r")"
+    echo "  ~/$r"
+    # Grown transcripts: longer copy to the other side regardless of mtime.
+    gp="$(class_files "$r" grow-pull)"; gs="$(class_files "$r" grow-push)"
+    if [ -s "$gp" ]; then
+        if [ "$apply" = 1 ]; then
+            run_ticker grow-pull "$WORK/rsync.$tag.grow-pull" rsync_rsh -a -i ${DRY[@]+"${DRY[@]}"} --backup --backup-dir="$HOME/$BK_REL/$r" \
+                --files-from="$gp" "$(peer_spec "$r")/" "$HOME/$r/" || TOTAL_FAIL=1
+        fi
+        echo "    grown transcripts pulled: $(wc -l < "$gp" | tr -d ' ')"
+    fi
+    if [ -s "$gs" ]; then
+        if [ "$apply" = 1 ]; then
+            run_ticker grow-push "$WORK/rsync.$tag.grow-push" rsync_rsh -a -i ${DRY[@]+"${DRY[@]}"} --backup --backup-dir="$PEER_HOME/$BK_REL/$r" \
+                --files-from="$gs" "$HOME/$r/" "$(peer_spec "$r")/" || TOTAL_FAIL=1
+        fi
+        echo "    grown transcripts pushed: $(wc -l < "$gs" | tr -d ' ')"
+    fi
+    # Pull: peer -> here. Skipped when the peer lacks the directory.
+    if [ "$pk" = dir ]; then
+        [ "$lk" = dir ] || { [ "$apply" = 1 ] && mkdir -p "$HOME/$r"; }
+        if [ "$lk" = dir ] || [ "$apply" = 1 ]; then
+            run_ticker pull "$WORK/rsync.$tag.pull" rsync_rsh -a -u -i ${DRY[@]+"${DRY[@]}"} --backup --backup-dir="$HOME/$BK_REL/$r" \
+                --exclude-from="$ex" "${FILTERS[@]}" "$(peer_spec "$r")/" "$HOME/$r/" || TOTAL_FAIL=1
+            echo "    pull: $(tally "$WORK/rsync.$tag.pull")"
+        else
+            echo "    pull: whole directory (absent here)"
+        fi
+    fi
+    # Push: here -> peer.
+    if [ "$lk" = dir ]; then
+        if [ "$pk" != dir ] && [ "$apply" = 1 ]; then
+            peer_mkdir_ok=1
+            if [ -n "$FAKE" ]; then mkdir -p "$FAKE/$r"; else ssh "${SSH_OPTS[@]}" "$peer" "mkdir -p $r" || peer_mkdir_ok=0; fi
+            [ "$peer_mkdir_ok" = 1 ] || { warn "cannot create ~/$r on the peer"; TOTAL_FAIL=1; continue; }
+        fi
+        if [ "$pk" = dir ] || [ "$apply" = 1 ]; then
+            run_ticker push "$WORK/rsync.$tag.push" rsync_rsh -a -u -i ${DRY[@]+"${DRY[@]}"} --backup --backup-dir="$PEER_HOME/$BK_REL/$r" \
+                --exclude-from="$ex" "${FILTERS[@]}" "$HOME/$r/" "$(peer_spec "$r")/" || TOTAL_FAIL=1
+            echo "    push: $(tally "$WORK/rsync.$tag.push")"
+        else
+            echo "    push: whole directory (absent on the peer)"
+        fi
+    fi
+done
+
+# Top-level notes in ~/claude: *.md only (fs-breach-log.md is merged below).
+if [ "$(kind local "$NOTES")" = dir ] && [ "$(kind peer "$NOTES")" = dir ]; then
+    # Secret-looking names out first, then only top-level *.md (no directories).
+    NOTE_FILTERS=("${FILE_EXCLUDES[@]}" --exclude=fs-breach-log.md --include='/*.md' --exclude='*')
+    echo "  ~/$NOTES/*.md"
+    run_ticker notes-pull "$WORK/rsync.notes.pull" rsync_rsh -a -u -i ${DRY[@]+"${DRY[@]}"} --backup --backup-dir="$HOME/$BK_REL/$NOTES" \
+        "${NOTE_FILTERS[@]}" "$(peer_spec "$NOTES")/" "$HOME/$NOTES/" || TOTAL_FAIL=1
+    echo "    pull: $(tally "$WORK/rsync.notes.pull")"
+    run_ticker notes-push "$WORK/rsync.notes.push" rsync_rsh -a -u -i ${DRY[@]+"${DRY[@]}"} --backup --backup-dir="$PEER_HOME/$BK_REL/$NOTES" \
+        "${NOTE_FILTERS[@]}" "$HOME/$NOTES/" "$(peer_spec "$NOTES")/" || TOTAL_FAIL=1
+    echo "    push: $(tally "$WORK/rsync.notes.push")"
+fi
+
+# ---- explicit conflict handling ----
+# Union of lines: the local file as it is, then each non-blank peer line it lacks.
+union() { awk 'NR == FNR { print; if ($0 != "") seen[$0] = 1; next } $0 != "" && !($0 in seen) { print; seen[$0] = 1 }' "$1" "$2"; }
+if [ "$apply" = 1 ]; then
+    info "Merges and diverged transcripts"
+    awk -F'\t' '$1 == "merge" || $1 == "merge-file" { print $2 }' "$WORK/classes.tsv" > "$WORK/merge.list"
+    while read -r rel <&3; do
+        local_run cat "$rel" > "$WORK/m.local"
+        peer_run cat "$rel" < /dev/null > "$WORK/m.peer"
+        union "$WORK/m.local" "$WORK/m.peer" > "$WORK/m.merged"
+        a="$(local_run put "$rel" "$BK_REL" - < "$WORK/m.merged")"
+        b="$(peer_run put "$rel" "$BK_REL" - < "$WORK/m.merged")"
+        echo "  merged ~/$rel ($(wc -l < "$WORK/m.merged" | tr -d ' ') lines; here: ${a:-unchanged}, peer: ${b:-unchanged})"
+    done 3< "$WORK/merge.list"
+    # Diverged transcripts: each side keeps its own and gets the other's beside it.
+    cls diverged > "$WORK/diverged.list"
+    while read -r rel <&3; do
+        stem="${rel%.jsonl}"
+        peer_run cat "$rel" < /dev/null > "$WORK/d.peer"
+        local_run put "$stem.diverged-$PEER_HOST.jsonl" "$BK_REL" - < "$WORK/d.peer" > /dev/null
+        local_run cat "$rel" > "$WORK/d.local"
+        peer_run put "$stem.diverged-$LOCAL_HOST.jsonl" "$BK_REL" - < "$WORK/d.local" > /dev/null
+        echo "  diverged ~/$rel: kept both (here + .diverged-$PEER_HOST, peer + .diverged-$LOCAL_HOST)"
+    done 3< "$WORK/diverged.list"
+    rm -f "$WORK/m.local" "$WORK/m.peer" "$WORK/m.merged" "$WORK/d.peer" "$WORK/d.local"
+fi
+
+# ---- summary ----
+local_run count ${SYNC_CTX[@]+"${SYNC_CTX[@]}"} > "$WORK/count-after.local"
+peer_run count ${SYNC_CTX[@]+"${SYNC_CTX[@]}"} < /dev/null > "$WORK/count-after.peer"
+info "Transcripts / memory files per context (before -> after)"
+printf '  %-26s %-24s %-24s\n' context "here ($LOCAL_HOST)" "peer ($PEER_HOST)"
+paste "$WORK/count-before.local" "$WORK/count-after.local" "$WORK/count-before.peer" "$WORK/count-after.peer" |
+    awk -F'\t' '{ printf "  %-26s %5s/%-4s -> %5s/%-4s  %5s/%-4s -> %5s/%-4s\n", $1, $2, $3, $5, $6, $8, $9, $11, $12 }'
+if [ "$apply" = 1 ]; then
+    echo "  backups of anything replaced: ~/$BK_REL on each machine (absent if nothing was replaced)"
+else
+    echo "  dry run: nothing changed. Re-run with --apply to sync."
+fi
+echo "  run files (names and counts only): ${WORK/#$HOME/~}"
+[ "$TOTAL_FAIL" = 0 ] || { warn "one or more transfers failed — see the run files"; exit 1; }
+info "Done"

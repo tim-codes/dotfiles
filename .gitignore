@@ -17,6 +17,7 @@ src/bin/*
 !src/bin/ux-designer-peer
 !src/bin/testlock
 !src/bin/review-ci
+!src/bin/claude-machine-sync
 .claude
 src/.config/alacritty/local.toml
 src/.config/alacritty/theme.toml
