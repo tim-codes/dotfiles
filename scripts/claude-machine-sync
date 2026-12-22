@@ -242,31 +242,37 @@ peer_run count ${SYNC_CTX[@]+"${SYNC_CTX[@]}"} < /dev/null > "$WORK/count-before
 info "Conflict check (transcripts and memory present on both sides)"
 local_run manifest ${CTX_ROOTS[@]+"${CTX_ROOTS[@]}"} > "$WORK/manifest.local"
 peer_run manifest ${CTX_ROOTS[@]+"${CTX_ROOTS[@]}"} < /dev/null > "$WORK/manifest.peer"
-# both.tsv: rel  lsize lmtime  psize pmtime  — only where both exist and differ in size or mtime
-awk -F'\t' 'NR == FNR { s[$3] = $1; m[$3] = $2; next }
-            ($3 in s) && (s[$3] != $1 || m[$3] != $2) { printf "%s\t%s\t%s\t%s\t%s\n", $3, s[$3], m[$3], $1, $2 }' \
+# both.tsv: rel lsize lmtime psize pmtime prel — only where both exist and differ in size
+# or mtime. Paths are matched case-insensitively, as APFS does: the same project slug can
+# be spelt -Users-tim-Claude on one Mac and -Users-tim-claude on the other, so each side's
+# own spelling (rel here, prel on the peer) is kept for everything that names the file.
+awk -F'\t' 'NR == FNR { k = tolower($3); s[k] = $1; m[k] = $2; r[k] = $3; next }
+            { k = tolower($3) }
+            (k in s) && (s[k] != $1 || m[k] != $2) { printf "%s\t%s\t%s\t%s\t%s\t%s\n", r[k], s[k], m[k], $1, $2, $3 }' \
     "$WORK/manifest.local" "$WORK/manifest.peer" > "$WORK/both.tsv"
 # Hash requests: a transcript whose sizes differ -> the shorter side hashes all of it, the
 # longer side hashes the same number of leading bytes; anything else -> both hash all.
 awk -F'\t' '{ rel = $1; ls = $2 + 0; ps = $4 + 0; if (rel ~ /\.jsonl$/ && ls != ps) n = (ls < ps) ? "all" : ps; else n = "all"; printf "%s\t%s\n", n, rel }' \
     "$WORK/both.tsv" > "$WORK/hashreq.local"
-awk -F'\t' '{ rel = $1; ls = $2 + 0; ps = $4 + 0; if (rel ~ /\.jsonl$/ && ls != ps) n = (ps < ls) ? "all" : ls; else n = "all"; printf "%s\t%s\n", n, rel }' \
+awk -F'\t' '{ rel = $6; ls = $2 + 0; ps = $4 + 0; if (rel ~ /\.jsonl$/ && ls != ps) n = (ps < ls) ? "all" : ls; else n = "all"; printf "%s\t%s\n", n, rel }' \
     "$WORK/both.tsv" > "$WORK/hashreq.peer"
 local_run hash < "$WORK/hashreq.local" > "$WORK/hash.local"
 peer_run hash < "$WORK/hashreq.peer" > "$WORK/hash.peer"
 # Classify: grow-pull / grow-push (one transcript extends the other), same (content
 # equal, only mtime differs), diverged, merge (MEMORY.md), newer (other memory file).
+# classes.tsv: class  rel-here  rel-on-peer
 paste "$WORK/both.tsv" "$WORK/hash.local" "$WORK/hash.peer" | awk -F'\t' '
-    { rel = $1; ls = $2 + 0; lm = $3 + 0; ps = $4 + 0; pm = $5 + 0; lh = $6; ph = $8
-      if ($7 != rel || $9 != rel) { print "error\t" rel; next }
+    { rel = $1; ls = $2 + 0; lm = $3 + 0; ps = $4 + 0; pm = $5 + 0; prel = $6; lh = $7; ph = $9
+      if ($8 != rel || $10 != prel) { print "error\t" rel "\t" prel; next }
       if (rel ~ /\.jsonl$/) {
-          if (lh == ph) { if (ls == ps) print "same\t" rel; else if (ps > ls) print "grow-pull\t" rel; else print "grow-push\t" rel }
-          else print "diverged\t" rel
+          if (lh == ph) { if (ls == ps) c = "same"; else if (ps > ls) c = "grow-pull"; else c = "grow-push" }
+          else c = "diverged"
       } else if (rel ~ /\/memory\/MEMORY\.md$/) {
-          if (lh != ph) print "merge\t" rel; else print "same\t" rel
+          c = (lh != ph) ? "merge" : "same"
       } else {
-          if (lh == ph) print "same\t" rel; else print "newer-" ((lm >= pm) ? "local" : "peer") "\t" rel
-      } }' > "$WORK/classes.tsv"
+          c = (lh == ph) ? "same" : "newer-" ((lm >= pm) ? "local" : "peer")
+      }
+      print c "\t" rel "\t" prel }' > "$WORK/classes.tsv"
 grep -q '^error' "$WORK/classes.tsv" && die "hash lists out of step — see $WORK/classes.tsv"
 cls() { awk -F'\t' -v c="$1" '$1 == c { print $2 }' "$WORK/classes.tsv"; }
 ncls() { cls "$1" | wc -l | tr -d ' '; }
@@ -284,7 +290,7 @@ cls newer-peer | sed 's/^/    newer on peer: /'
 for f in "${MERGE_FILES[@]}"; do
     lk="$(kind local "$f")"; pk="$(kind peer "$f")"
     [ "$lk" = file ] || [ "$pk" = file ] || continue
-    echo "merge-file	$f" >> "$WORK/classes.tsv"
+    printf 'merge-file\t%s\t%s\n' "$f" "$f" >> "$WORK/classes.tsv"
 done
 
 # ---- rsync filters ----
@@ -307,20 +313,23 @@ FILE_EXCLUDES=(
 )
 FILTERS=("${BUILD_EXCLUDES[@]}" --include='*/' "${FILE_EXCLUDES[@]}")
 
-# Per-root exclude file: the conflict paths handled explicitly (anchored to the root).
+# Per-root exclude file: the conflict paths handled explicitly (anchored to the root), in
+# both machines' spelling, since rsync patterns are case-sensitive.
 exclude_file() {
     local root="$1" out
     out="$WORK/exclude.$(echo "$1" | tr "/" "_")"
     awk -F'\t' -v root="$root/" '$1 ~ /^(grow-pull|grow-push|diverged|merge|same)$/ && index($2, root) == 1 {
-        print "/" substr($2, length(root) + 1) }' "$WORK/classes.tsv" > "$out"
+        print "/" substr($2, length(root) + 1)
+        if ($3 != $2) print "/" substr($3, length(root) + 1) }' "$WORK/classes.tsv" > "$out"
     echo "$out"
 }
-# Files of one class under a root, relative to it (for --files-from).
+# Files of one class under a root, relative to it (for --files-from), in the spelling of
+# the sending side: the peer's for grow-pull, this machine's otherwise.
 class_files() {
     local root="$1" class="$2" out
     out="$WORK/files.$2.$(echo "$1" | tr "/" "_")"
     awk -F'\t' -v root="$root/" -v c="$class" '$1 == c && index($2, root) == 1 {
-        print substr($2, length(root) + 1) }' "$WORK/classes.tsv" > "$out"
+        print substr((c == "grow-pull") ? $3 : $2, length(root) + 1) }' "$WORK/classes.tsv" > "$out"
     echo "$out"
 }
 
@@ -417,23 +426,22 @@ fi
 union() { awk 'NR == FNR { print; if ($0 != "") seen[$0] = 1; next } $0 != "" && !($0 in seen) { print; seen[$0] = 1 }' "$1" "$2"; }
 if [ "$apply" = 1 ]; then
     info "Merges and diverged transcripts"
-    awk -F'\t' '$1 == "merge" || $1 == "merge-file" { print $2 }' "$WORK/classes.tsv" > "$WORK/merge.list"
-    while read -r rel <&3; do
+    awk -F'\t' '$1 == "merge" || $1 == "merge-file" { print $2 "\t" $3 }' "$WORK/classes.tsv" > "$WORK/merge.list"
+    while IFS=$'\t' read -r rel prel <&3; do
         local_run cat "$rel" > "$WORK/m.local"
-        peer_run cat "$rel" < /dev/null > "$WORK/m.peer"
+        peer_run cat "$prel" < /dev/null > "$WORK/m.peer"
         union "$WORK/m.local" "$WORK/m.peer" > "$WORK/m.merged"
         a="$(local_run put "$rel" "$BK_REL" - < "$WORK/m.merged")"
-        b="$(peer_run put "$rel" "$BK_REL" - < "$WORK/m.merged")"
+        b="$(peer_run put "$prel" "$BK_REL" - < "$WORK/m.merged")"
         echo "  merged ~/$rel ($(wc -l < "$WORK/m.merged" | tr -d ' ') lines; here: ${a:-unchanged}, peer: ${b:-unchanged})"
     done 3< "$WORK/merge.list"
     # Diverged transcripts: each side keeps its own and gets the other's beside it.
-    cls diverged > "$WORK/diverged.list"
-    while read -r rel <&3; do
-        stem="${rel%.jsonl}"
-        peer_run cat "$rel" < /dev/null > "$WORK/d.peer"
-        local_run put "$stem.diverged-$PEER_HOST.jsonl" "$BK_REL" - < "$WORK/d.peer" > /dev/null
+    awk -F'\t' '$1 == "diverged" { print $2 "\t" $3 }' "$WORK/classes.tsv" > "$WORK/diverged.list"
+    while IFS=$'\t' read -r rel prel <&3; do
+        peer_run cat "$prel" < /dev/null > "$WORK/d.peer"
+        local_run put "${rel%.jsonl}.diverged-$PEER_HOST.jsonl" "$BK_REL" - < "$WORK/d.peer" > /dev/null
         local_run cat "$rel" > "$WORK/d.local"
-        peer_run put "$stem.diverged-$LOCAL_HOST.jsonl" "$BK_REL" - < "$WORK/d.local" > /dev/null
+        peer_run put "${prel%.jsonl}.diverged-$LOCAL_HOST.jsonl" "$BK_REL" - < "$WORK/d.local" > /dev/null
         echo "  diverged ~/$rel: kept both (here + .diverged-$PEER_HOST, peer + .diverged-$LOCAL_HOST)"
     done 3< "$WORK/diverged.list"
     rm -f "$WORK/m.local" "$WORK/m.peer" "$WORK/m.merged" "$WORK/d.peer" "$WORK/d.local"

@@ -41,6 +41,11 @@ printf '{"x":"local"}\n' > "$R/div.jsonl"; printf '{"x":"peer-longer"}\n' > "$RP
 # MEMORY.md union
 printf '# Memory\n- [a](a.md) — local\n- [shared](s.md)\n' > "$R/memory/MEMORY.md"
 printf '# Memory\n- [shared](s.md)\n- [b](b.md) — peer\n' > "$RP/memory/MEMORY.md"
+# The same slug spelt differently on each side (APFS is case-insensitive)
+mkdir -p "$L/.claude-reserve/projects/-Users-tim-Claude/memory" "$P/.claude-reserve/projects/-Users-tim-claude/memory"
+printf -- '- [c1](c1.md) — local\n' > "$L/.claude-reserve/projects/-Users-tim-Claude/memory/MEMORY.md"
+printf -- '- [c2](c2.md) — peer\n' > "$P/.claude-reserve/projects/-Users-tim-claude/memory/MEMORY.md"
+old "$L/.claude-reserve/projects/-Users-tim-Claude/memory/MEMORY.md"
 # Memory file differing: local newer
 echo 'peer old' > "$RP/memory/note.md"; old "$RP/memory/note.md"
 echo 'local new' > "$R/memory/note.md"
@@ -82,6 +87,9 @@ check "diverged: local has the peer's copy" grep -q peer-longer "$R/div.diverged
 check "diverged: peer has the local copy" grep -q local "$RP/div.diverged-$H.jsonl"
 for f in "$R/memory/MEMORY.md" "$RP/memory/MEMORY.md"; do
     check "MEMORY.md union in ${f#"$T"/}" bash -c "grep -q 'local' '$f' && grep -q 'peer' '$f' && [ \$(grep -c 'shared' '$f') = 1 ] && [ \$(grep -c '^# Memory' '$f') = 1 ]"
+done
+for f in "$L/.claude-reserve/projects/-Users-tim-Claude/memory/MEMORY.md" "$P/.claude-reserve/projects/-Users-tim-claude/memory/MEMORY.md"; do
+    check "MEMORY.md union across slug case in ${f#"$T"/}" bash -c "grep -q c1 '$f' && grep -q c2 '$f'"
 done
 check "memory file: newer (local) wins on peer" grep -q 'local new' "$RP/memory/note.md"
 check "memory file: older peer copy backed up" bash -c "grep -rq 'peer old' '$P/.local/state/claude-machine-sync/backup'"
