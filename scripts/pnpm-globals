@@ -13,11 +13,12 @@ packages=(
   # else project-level comes from the repo's own deps
   concurrently@latest
   nodemon@latest
+  # One comma-separated entry = one global group, so tsls gets `typescript` as
+  # a sibling it can resolve (see the layout comment below). typescript is
   # pinned to major 6: typescript@latest is now 7.x (the native port), whose
   # lib/ has no tsserver.js, so it cannot back typescript-language-server;
   # revisit when tsls supports TS7/tsgo
-  typescript@6
-  typescript-language-server@latest
+  typescript@6,typescript-language-server@latest
   # language servers for Claude Code code intelligence (LSP plugins declare
   # them; binaries must be on PATH) — pairs with gopls (brew), rust-analyzer
   # (rustup), fish-lsp (below)
@@ -60,9 +61,68 @@ installed() {
     for (const p of l) for (const [n, d] of Object.entries(p.dependencies ?? {})) console.log(n, d.version);'
 }
 
+# Each entry of `packages` as individual specs (a comma entry holds several).
+specs=(${(s:,:)${(j:,:)packages}})
+
+# Global layout: every global group keeps its packages in its own
+# node_modules/.pnpm (virtualStoreType: project). From pnpm 12.16 the default
+# for globals is the shared store ($PNPM_HOME/store/<v>/links) instead, and
+# there typescript-language-server cannot see any `typescript`: its fallback is
+# a plain require.resolve('typescript') from its own real path (the Claude Code
+# plugin runs it outside any TS workspace: "Could not find a valid TypeScript
+# installation"), and the walk up from the shared store never passes through the
+# group that installed it. With a per-group store that walk reaches the group's
+# node_modules, where the sibling typescript is. Set it explicitly and persist
+# it, so a by-hand `pnpm add -g`/`update -g` keeps the same layout; groups made
+# under the other layout are replaced by the install below.
+if ! pnpm config set -g globalPackagesConfig.virtualStoreType project; then
+  echo "pnpm-globals: FAILED: pnpm config set -g globalPackagesConfig.virtualStoreType project" >&2
+  exit 1
+fi
+
 before=$(installed)
 
-echo "pnpm-globals: installing ${#packages[@]} global packages"
+# Directories of the registered global groups that depend on $1. pnpm keeps one
+# symlink per group in the global root; plain directories there can be stale
+# leftovers, and `pnpm ls -g --json` merges groups that share a package.
+groupsWith() {
+  pnpm root -g | node -e '
+    const fs = require("fs"), path = require("path");
+    const root = fs.readFileSync(0, "utf8").trim();
+    const entries = fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }) : [];
+    for (const e of entries) {
+      if (!e.isSymbolicLink()) continue;
+      const dir = fs.realpathSync(path.join(root, e.name));
+      const pj = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+      if (pj.dependencies?.[process.argv[1]]) console.log(dir);
+    }' "$1"
+}
+
+# Earlier versions of this script added typescript into the tsls group with
+# `pnpm --dir <group> add`, which left typescript in two global groups. Each
+# `pnpm add -g`/`remove -g` handles only one of them, so remove until at most
+# one is left; the install below then replaces that one.
+previous=0
+while true; do
+  found=$(groupsWith typescript) || {
+    echo "pnpm-globals: FAILED: listing the global groups that contain typescript" >&2
+    exit 1
+  }
+  typescriptGroups=(${(f)found})
+  (( ${#typescriptGroups} > 1 )) || break
+  if (( previous && ${#typescriptGroups} >= previous )); then
+    echo "pnpm-globals: FAILED: pnpm remove -g typescript did not reduce the groups containing typescript: ${typescriptGroups[*]}" >&2
+    exit 1
+  fi
+  previous=${#typescriptGroups}
+  echo "pnpm-globals: typescript is in $previous global groups, removing one"
+  if ! pnpm remove -g typescript; then
+    echo "pnpm-globals: FAILED: pnpm remove -g typescript" >&2
+    exit 1
+  fi
+done
+
+echo "pnpm-globals: installing ${#specs[@]} global packages"
 if ! pnpm i -g "${exempt[@]}" "${packages[@]}"; then
   echo "pnpm-globals: FAILED: pnpm i -g ${packages[*]}" >&2
   exit 1
@@ -72,10 +132,10 @@ after=$(installed)
 
 echo "pnpm-globals: changes"
 changed=0
-for pkg in "${packages[@]}"; do
+for pkg in "${specs[@]}"; do
   name=$(pkgName "$pkg")
-  old=$(print -r -- "$before" | awk -v n="$name" '$1 == n { print $2 }')
-  new=$(print -r -- "$after" | awk -v n="$name" '$1 == n { print $2 }')
+  old=$(print -r -- "$before" | awk -v n="$name" '$1 == n && !seen++ { print $2 }')
+  new=$(print -r -- "$after" | awk -v n="$name" '$1 == n && !seen++ { print $2 }')
   if [[ "$old" != "$new" ]]; then
     echo "  $name: ${old:-(new)} -> $new"
     changed=1
@@ -84,7 +144,7 @@ done
 (( changed )) || echo "  none"
 
 # Report (not fail) any @latest entry that is still behind its dist-tag.
-for pkg in "${packages[@]}"; do
+for pkg in "${specs[@]}"; do
   [[ "$pkg" == *@latest ]] || continue
   name=$(pkgName "$pkg")
   have=$(print -r -- "$after" | awk -v n="$name" '$1 == n { print $2 }')
@@ -97,45 +157,36 @@ for pkg in "${packages[@]}"; do
   fi
 done
 
-# pnpm 12 installs each global package into its own isolated group dir, so the
-# global `typescript` above is invisible to typescript-language-server, whose
-# fallback is a plain require.resolve('typescript') from its own location (the
-# plugin runs it outside any TS workspace: "Could not find a valid TypeScript
-# installation"). Give tsls's own group a typescript it can resolve. Pinned to
-# major 6 for the same reason as the entry above (TS7 has no tsserver.js).
-tslsGroups=$(pnpm root -g | node -e '
-  const fs = require("fs"), path = require("path");
-  const root = fs.readFileSync(0, "utf8").trim();
-  const seen = new Set();
-  for (const e of fs.readdirSync(root)) {
-    let dir;
-    try { dir = fs.realpathSync(path.join(root, e)); } catch { continue; }
-    if (seen.has(dir)) continue;
-    seen.add(dir);
-    try {
-      const pj = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-      if (pj.dependencies && "typescript-language-server" in pj.dependencies) console.log(dir);
-    } catch { /* not a group dir */ }
-  }') || {
+# Test the thing that matters rather than trusting the install: from the real
+# path of every global typescript-language-server, require.resolve('typescript')
+# must reach a copy inside that same group (a stray ~/node_modules or NODE_PATH
+# copy does not count) that ships lib/tsserver.js.
+echo "pnpm-globals: verifying that typescript-language-server can resolve typescript"
+found=$(groupsWith typescript-language-server) || {
   echo "pnpm-globals: FAILED: locating the typescript-language-server group under \$(pnpm root -g)" >&2
   exit 1
 }
-if [[ -z "$tslsGroups" ]]; then
+if [[ -z "$found" ]]; then
   echo "pnpm-globals: FAILED: no pnpm global group contains typescript-language-server (looked under $(pnpm root -g))" >&2
   exit 1
 fi
-# A group installed with the global virtual store (its node_modules/.modules.yaml
-# records virtualStoreDir as $PNPM_HOME/store/<v>/links) must be added to with
-# that store too: a plain `pnpm --dir <group> add` wants the project-local
-# node_modules/.pnpm and fails with ERR_PNPM_UNEXPECTED_VIRTUAL_STORE.
-for group in ${(f)tslsGroups}; do
-  echo "pnpm-globals: adding typescript@6 beside typescript-language-server in $group"
-  storeFlag=()
-  if grep -qE '"virtualStoreDir": "[^"]*/store/[^"]*/links"' "$group/node_modules/.modules.yaml" 2>/dev/null; then
-    storeFlag=(--config.enable-global-virtual-store=true)
-  fi
-  if ! pnpm --dir "$group" add "${storeFlag[@]}" typescript@6; then
-    echo "pnpm-globals: FAILED: pnpm --dir $group add typescript@6" >&2
-    exit 1
-  fi
-done
+if ! node -e '
+  const fs = require("fs"), path = require("path");
+  const fail = (msg) => { console.error(`pnpm-globals: FAILED: ${msg}`); process.exit(1); };
+  for (const dir of process.argv.slice(1)) {
+    let tsls, ts;
+    try {
+      tsls = fs.realpathSync(path.join(dir, "node_modules", "typescript-language-server"));
+      ts = require.resolve("typescript", { paths: [tsls] });
+    } catch (err) {
+      fail(`require.resolve(typescript) from ${tsls ?? dir} failed with ${err.code}: is the group using the shared global virtual store?`);
+    }
+    if (!ts.startsWith(dir + path.sep)) fail(`typescript resolved outside the tsls group ${dir}: ${ts}`);
+    const tsserver = path.join(path.dirname(ts), "tsserver.js");
+    if (!fs.existsSync(tsserver)) fail(`resolved typescript has no lib/tsserver.js (TypeScript 7?): ${tsserver} is missing`);
+    console.log(`pnpm-globals: OK typescript-language-server resolves ${tsserver}`);
+  }
+' ${(f)found}; then
+  echo "pnpm-globals: FAILED: typescript resolution check for typescript-language-server" >&2
+  exit 1
+fi
