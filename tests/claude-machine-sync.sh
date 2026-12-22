@@ -145,4 +145,12 @@ run --check; rc=$?
 check "dangling index link reported" bash -c "grep -q 'MEMORY.md -> gone.md' '$T/out'"
 check "dangling index link is drift" test "$rc" = 1
 
+# Layout drift: the same repo (by origin) at a different path under ~/dev on each side
+for d in "$L/dev/exxo/platform/infra" "$P/dev/exxo/infra"; do
+    mkdir -p "$d"; git -C "$d" init -q; git -C "$d" remote add origin git@example.com:org/infra.git
+done
+run --check
+check "layout drift reported" grep -q 'differs: git@example.com:org/infra.git (here: exxo/platform/infra; peer: exxo/infra)' "$T/out"
+check "layout drift counted" grep -q '1 repo(s) at different paths' "$T/out"
+
 exit "$fail"

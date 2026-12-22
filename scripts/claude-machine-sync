@@ -194,6 +194,14 @@ case "$cmd" in
                     done
             done
         done ;;
+    layout)  # -> "<origin url>\t<path under ~/dev>" for every main git checkout (worktrees left out)
+        cd "$HOME/dev" 2>/dev/null || exit 0
+        find . -maxdepth 4 \( -name node_modules -o -name vendor \) -prune -o -name .git -type d -print 2>/dev/null |
+            while IFS= read -r g; do
+                d="${g%/.git}"; d="${d#./}"
+                u="$(git -C "$d" remote get-url origin 2>/dev/null)" || continue
+                printf '%s\t%s\n' "$u" "$d"
+            done ;;
     *) echo "helper: unknown command $cmd" >&2; exit 2 ;;
 esac
 HELPER_EOF
@@ -523,6 +531,25 @@ echo "  here: $(wc -l < "$WORK/dangling.local" | tr -d ' '), peer: $(wc -l < "$W
 awk -F'\t' '{ print "    here: " $1 " -> " $2 }' "$WORK/dangling.local"
 awk -F'\t' '{ print "    peer: " $1 " -> " $2 }' "$WORK/dangling.peer"
 
+# Checkout layout under ~/dev: a repo (matched by origin) checked out at different paths
+# on the two Macs gets different project slugs, so --resume differs between them. The
+# fix is to move the checkout, never to remap; this only reports. Repos on one Mac only
+# are listed but are not drift.
+info "Checkout layout under ~/dev (repos matched by origin remote)"
+local_run layout | sort > "$WORK/layout.local"
+peer_run layout < /dev/null | sort > "$WORK/layout.peer"
+awk -F'\t' '
+    NR == FNR { l[$1] = (($1 in l) ? l[$1] " " : "") $2; next }
+    { p[$1] = (($1 in p) ? p[$1] " " : "") $2 }
+    END {
+        for (u in l) if (u in p && l[u] != p[u]) print "differs\t" u "\there: " l[u] "; peer: " p[u]
+        for (u in l) if (!(u in p)) print "here-only\t" u "\t" l[u]
+        for (u in p) if (!(u in l)) print "peer-only\t" u "\t" p[u]
+    }' "$WORK/layout.local" "$WORK/layout.peer" | sort > "$WORK/layout.diff"
+LAYOUT=$(grep -c '^differs' "$WORK/layout.diff" || true)
+echo "  at different paths: $LAYOUT; only here: $(grep -c '^here-only' "$WORK/layout.diff" || true); only on the peer: $(grep -c '^peer-only' "$WORK/layout.diff" || true)"
+awk -F'\t' '$1 == "differs" { print "    differs: " $2 " (" $3 ")" }' "$WORK/layout.diff"
+
 if [ "$apply" = 1 ]; then
     echo "  backups of anything replaced: ~/$BK_REL on each machine (absent if nothing was replaced)"
 else
@@ -542,8 +569,8 @@ if [ "$check" = 1 ]; then
         a="$(local_run cat "$f" | shasum)"; b="$(peer_run cat "$f" < /dev/null | shasum)"
         [ "$a" = "$b" ] || mf=$((mf + 1))
     done
-    info "Check: $moves file(s) to move, $ABSENT directory(ies) missing on one side, $conflicts conflict(s), $mf notes file(s) to merge, $DANGLING dangling index link(s)"
-    if [ $((moves + ABSENT + conflicts + mf + DANGLING)) -gt 0 ]; then
+    info "Check: $moves file(s) to move, $ABSENT directory(ies) missing on one side, $conflicts conflict(s), $mf notes file(s) to merge, $DANGLING dangling index link(s), $LAYOUT repo(s) at different paths"
+    if [ $((moves + ABSENT + conflicts + mf + DANGLING + LAYOUT)) -gt 0 ]; then
         warn "the Macs have drifted — run with --apply"
         exit 1
     fi
