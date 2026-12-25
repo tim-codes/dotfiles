@@ -149,6 +149,11 @@ fi
 # Format: "cask" or "cask:Bundle Name.app" when it installs an /Applications app.
 brewCasks=(
   "1password-cli"
+  # Anthropic's `ant` CLI (a cask in Anthropic's own tap; the fully-qualified
+  # name auto-taps on install) — manages organisation resources (workspaces,
+  # service accounts, federation rules); the admin sign-in that applies
+  # exxo-infra's anthropic-iam stack runs through it. Not Apache Ant.
+  "anthropics/tap/ant"
   # Microsoft dev tunnels CLI — stable per-developer tunnel URLs for cloud→local
   # callbacks (Cloud Tasks etc.); the exxo-ops dev-tunnels skill drives it.
   "devtunnel"
