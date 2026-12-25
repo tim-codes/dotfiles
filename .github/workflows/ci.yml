@@ -1,10 +1,11 @@
 name: ci
 
-# Pull requests only: there is no automated deployment from main, so checks are
-# needed before merge, and a commit that passed on its PR is not re-run after the
-# squash merge. workflow_dispatch lets a run on main be started by hand.
+# Manual only. The suite runs locally on a macOS workstation before pushing
+# (`bash tests/run.sh`); this is a non-critical personal repo, so no check runs on
+# pull requests or pushes and nothing is required to merge. Dispatch it by hand
+# when a run on a clean GitHub macOS machine is wanted:
+#   gh workflow run ci.yml -R tim-codes/dotfiles --ref <branch>
 on:
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -29,16 +30,3 @@ jobs:
         run: brew install bash jq yq fish
       - name: Test suite
         run: bash tests/run.sh
-
-  ci-ok:
-    name: ci-ok
-    if: always()
-    needs: [test]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: All jobs succeeded
-        run: |
-          result='${{ needs.test.result }}'
-          echo "test: $result"
-          [ "$result" = success ]

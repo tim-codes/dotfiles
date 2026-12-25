@@ -39,7 +39,7 @@ This is a personal dotfiles repository for macOS and Linux development environme
 
 ### Development
 - No build/compile step required - this is a configuration repository
-- Tests live in `tests/` (bash and python); run them all with `bash tests/run.sh`, which CI runs too. Configuration files themselves are validated by their respective applications
+- Tests live in `tests/` (bash and python); run them all with `bash tests/run.sh` on a macOS workstation before pushing. CI does not run them on pull requests (manual dispatch only) and no check gates a merge, so the local run is the gate. Configuration files themselves are validated by their respective applications
 
 ## Architecture
 
