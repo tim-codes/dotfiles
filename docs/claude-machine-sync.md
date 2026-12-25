@@ -130,6 +130,12 @@ with `find -name .git -maxdepth 4`.
   `~/dev/oss-ref/content-mesh`, the Air's path. Its local branches and
   uncommitted changes moved with it; it has no worktrees, and no Claude
   sessions were recorded under the old path.
+- **theparentedit:** moved on the Air from `~/dev/exxo/parentedit` to
+  `~/dev/exxo/theparentedit`, the M2's path and the GitHub name since 2 Nov.
+  Its remote and absolute `.env` symlinks were repointed, and the old Claude
+  slugs (`-Users-tim-dev-exxo-parentedit`, `-parentedit-gcp-runners`) were merged
+  into `-Users-tim-dev-exxo-theparentedit`, with a backup in
+  `~/.local/state/claude-machine-sync/backup/theparentedit-rename-20261225/`.
 
 exxo-infra was already aligned (22 Dec).
 
