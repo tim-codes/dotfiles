@@ -437,7 +437,7 @@ closedown) and `sanity-cms` (Sanity schema/content/Studio). Each carries its
 own procedure and pinned model. `general-purpose`
 is the fallback for work none of them fits, and its roster line must say
 why none did. A project-defined agent in the repo's `.claude/agents/` takes
-precedence over these for the work it names (e.g. parentedit's `ui` over
+precedence over these for the work it names (e.g. theparentedit's `ui` over
 `exxo-common:implementer` for UI work), matching Claude Code's own subagent
 precedence.
 

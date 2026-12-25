@@ -158,7 +158,7 @@ relocate any session transcripts per the `worktree-closedown` skill, then
 `wt remove <branch>` does the equivalent itself. Full procedure, including
 the submodule unsaved-work check: the `worktree-closedown` skill.
 
-In a repo with `submodule.recurse=true` (parentedit), `wt switch --create` can
+In a repo with `submodule.recurse=true` (theparentedit), `wt switch --create` can
 leave the worktree's submodule gitdir partial: `.git/modules/<submodule path>/`
 under the worktree's gitdir holds only `config`, so reset/checkout fails with
 "not a git repository". Delete that partial `modules/<submodule path>`
