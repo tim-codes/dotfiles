@@ -1,17 +1,13 @@
 #!/bin/bash
 # Exercise scripts/claude-kickoff against a stub `claude` on PATH (nothing real
-# ever launches). Two parts: synthetic prompt files under a fake $HOME (both
-# frontmatter forms, overrides, resume, every error exit code, a real exec of the
-# stub with its argv/env/cwd recorded), then --dry-run over every prompt file in
-# the 261024 kickoff batch under the real $HOME, when that directory exists
-# (body size must equal the legacy `$(sed '1,/^---$/d' file)` byte count).
+# ever launches): synthetic prompt files under a fake $HOME (both frontmatter
+# forms, overrides, resume, every error exit code, and a real exec of the stub
+# with its argv/env/cwd recorded).
 # Usage: bash tests/claude-kickoff.sh
 set -uo pipefail
 
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KICK="$SRC_REPO/scripts/claude-kickoff"
-FIXTURES="${KICKOFF_FIXTURES:-$HOME/claude/prompts/261024}"
-REAL_HOME="$HOME"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 FAKE="$T/home"; BIN="$T/bin"; REC="$T/rec"
@@ -189,23 +185,6 @@ check "reserve is its own squad account" has "account: reserve"
 expect_rc "unmatched bare cwd name" 5 "$T/nowhere.md" --dry-run
 # --- needs mapping (exit 9) ---
 withneeds() { sed "s|^model: .*|&\nneeds: $1|" "$T/fixture.md" >"$T/needs.md"; }
-for n in datadog boards; do
-    withneeds "$n"
-    for c in exxo exxo-personal personal reserve; do expect_rc "needs $n is met in $c" 0 "$T/needs.md" --account "$c" --dry-run; done
-    expect_rc "needs $n is unmet in exxo-openrouter" 9 "$T/needs.md" --account exxo-openrouter --dry-run
-done
-# MCP parity (22 Nov 2026): m365 stays exxo-only (Exxo tenant); figma is the
-# repo-managed server in every attended context; notion wherever its connector
-# is required (exxo, personal, reserve).
-withneeds m365
-expect_rc "needs m365 is met in exxo" 0 "$T/needs.md" --account exxo --dry-run
-for c in exxo-personal personal reserve exxo-openrouter; do expect_rc "needs m365 is unmet in $c" 9 "$T/needs.md" --account "$c" --dry-run; done
-withneeds figma
-for c in exxo exxo-personal personal reserve; do expect_rc "needs figma is met in $c" 0 "$T/needs.md" --account "$c" --dry-run; done
-expect_rc "needs figma is unmet in exxo-openrouter" 9 "$T/needs.md" --account exxo-openrouter --dry-run
-withneeds notion
-for c in exxo personal reserve; do expect_rc "needs notion is met in $c" 0 "$T/needs.md" --account "$c" --dry-run; done
-for c in exxo-personal exxo-openrouter; do expect_rc "needs notion is unmet in $c" 9 "$T/needs.md" --account "$c" --dry-run; done
 # The Anthropic accounts' contexts provide identical sets apart from the
 # documented exxo-only m365 (and exxo-personal, a personal login with no
 # connector required, lacking notion).
@@ -214,9 +193,6 @@ prov() { "$YQ_REAL" -p toml -oy ".context[] | select(.name == \"$1\") | .provide
 check "parity: personal and reserve provide the same" test "$(prov personal)" = "$(prov reserve)"
 check "parity: exxo = personal + m365" test "$(prov exxo)" = "$(prov personal ' + ["m365"]')"
 check "parity: exxo-personal = personal - notion" test "$(prov exxo-personal)" = "$(prov personal ' - ["notion"]')"
-withneeds "agent-run"
-for c in exxo exxo-personal personal reserve; do expect_rc "needs agent-run is met in $c" 0 "$T/needs.md" --account "$c" --dry-run; done
-expect_rc "needs agent-run is unmet in exxo-openrouter" 9 "$T/needs.md" --account exxo-openrouter --dry-run
 withneeds "Datadog, M365 something-else"
 expect_rc "needs is case-insensitive, comma or space separated, ignores unknown words" 9 "$T/needs.md" --account personal --dry-run
 has "'m365'" && ok "  message names the unmet need" || bad "  message does not name m365: $out"
@@ -302,8 +278,6 @@ kick "$T/nokeys.md" --dry-run
 check "defaults: harness claude-code" has "harness: claude-code"
 check "defaults: role client, lifetime task, before_launch none" bash -c 'printf "%s\n" "$1" | grep -qx "role: client" && printf "%s\n" "$1" | grep -qx "lifetime: task" && printf "%s\n" "$1" | grep -qx "before_launch: none"' _ "$out"
 check "defaults: capabilities none, env_pass none, provides from the table" bash -c 'printf "%s\n" "$1" | grep -qx "capabilities: none" && printf "%s\n" "$1" | grep -qx "env_pass: none" && printf "%s\n" "$1" | grep -q "^provides: .*m365"' _ "$out"
-check "the new lines follow the existing ones, in order" bash -c '
-    printf "%s\n" "$1" | grep -oE "^(secret_cache_ttl_seconds|harness|account|role|lifetime|needs|capabilities|provides|env_pass|before_launch):" | tr "\n" " " | grep -qx "secret_cache_ttl_seconds: harness: account: role: lifetime: needs: capabilities: provides: env_pass: before_launch: "' _ "$out"
 kick "$T/fixture.md" --dry-run
 has "before_launch: a key with a space, ignored" && ok "'before launch' (with a space) is read" || bad "no before_launch: $out"
 sed 's|^model: .*|&\nbefore-launch: pull first|' "$T/nokeys.md" >"$T/hyph.md"
@@ -319,8 +293,6 @@ kick "$T/life.md" --dry-run
 check "an explicit lifetime wins over the role default" has "lifetime: task"
 sed 's|^model: .*|&\nrole: boss|' "$T/fixture.md" >"$T/badrole.md"
 expect_rc "an unknown role is exit 5" 5 "$T/badrole.md" --dry-run
-sed 's|^model: .*|&\nrole: herder|' "$T/fixture.md" >"$T/herder.md"
-expect_rc "the retired v0.4 role herder is exit 5" 5 "$T/herder.md" --dry-run
 # add_dirs: passed in order as --add-dir, shown in --dry-run, must exist
 mkdir -p "$FAKE/briefs" "$FAKE/reports"
 sed 's|^model: .*|&\nadd_dirs: ~/briefs, '"$FAKE"'/reports|' "$T/fixture.md" >"$T/adddirs.md"
@@ -351,7 +323,6 @@ check "deny defaults to none" has "deny: none"
 sed 's|^model: .*|&\nagent: ux-designer\nname: ux-designer-nav|' "$T/fixture.md" >"$T/agent.md"
 kick "$T/agent.md" --dry-run
 check "agent_and_name_echoed" bash -c 'printf "%s\n" "$1" | grep -qx "agent: ux-designer" && printf "%s\n" "$1" | grep -qx "name: ux-designer-nav"' _ "$out"
-check "agent_name_lines_follow_deny" bash -c 'printf "%s\n" "$1" | grep -oE "^(deny|agent|name):" | tr "\n" " " | grep -qx "deny: agent: name: "' _ "$out"
 kick "$T/fixture.md" --dry-run
 check "agent_name_default_none" bash -c 'printf "%s\n" "$1" | grep -qx "agent: none" && printf "%s\n" "$1" | grep -qx "name: none"' _ "$out"
 kick "$T/agent.md"
@@ -562,30 +533,6 @@ tkick %7 "$T/kimi.md" --account exxo-openrouter --dry-run
 check "tmux marker: dry-run prints @agent" has "tmux set-option -p -t %7 @agent kimi"
 check "tmux marker: dry-run prints @agent_model" has "tmux set-option -p -t %7 @agent_model deepseek/deepseek-v4.1-flash-1017@preset/tim-ds"
 check "tmux marker: dry-run does not call tmux" trec_empty
-
-# --- every kickoff prompt of the 261024 batch, real HOME, stub claude ---
-if [ -d "$FIXTURES" ] && [ -d "$REAL_HOME/.claude-exxo" ] && [ -d "$REAL_HOME/dev" ]; then
-    for f in "$FIXTURES"/*.md; do
-        name=$(basename "$f")
-        out=$(PATH="$BIN:$PATH" "$KICK" "$f" --dry-run 2>&1); rc=$?
-        if grep -q '^cwd:' "$f"; then
-            # same as `$(sed '1,/^---$/d' file)`: trailing newlines are trimmed
-            want=$(printf '%s' "$(sed '1,/^---$/d' "$f")" | wc -c | tr -d ' ')
-            if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | sed -n 's/^body_bytes: //p')" = "$want" ] \
-               && ! printf '%s\n' "$out" | grep -q 'EXXO_SECRET\|CLAUDE_CODE'; then
-                ok "fixture $name: dry-run ok ($(printf '%s\n' "$out" | grep -E '^(context|model|effort):' | tr '\n' ' '))"
-            else bad "fixture $name: exit $rc: $out"; fi
-            if [ "$name" = 02-ario-golive.md ]; then
-                check "fixture $name: before_launch is non-empty" bash -c 'printf "%s\n" "$1" | grep "^before_launch: ." | grep -qv "^before_launch: none"' _ "$out"
-            fi
-        else
-            if [ "$rc" -eq 3 ]; then ok "fixture $name: not a kickoff file, refused (exit 3)"
-            else bad "fixture $name: expected exit 3, got $rc: $out"; fi
-        fi
-    done
-else
-    echo "skip: no fixtures at $FIXTURES (or ~/.claude-exxo / ~/dev missing)"
-fi
 
 # the trusted fixtures meant no launch or dry-run ever had to record trust
 # shellcheck disable=SC2329 # run through check

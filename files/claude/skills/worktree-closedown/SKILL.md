@@ -156,7 +156,7 @@ path (both from `git worktree list`), `CTX` = the session's config dir
    deleting.
 
    **Partial submodule gitdir.** In a repo with `submodule.recurse=true`
-   (parentedit), `wt switch --create` can produce a worktree whose gitdir's
+   (theparentedit), `wt switch --create` can produce a worktree whose gitdir's
    `modules/<submodule path>/` holds only `config`; reset/checkout then fails
    with "not a git repository", and the step 5 check reads nothing real. Delete
    that partial directory and run `git submodule update --init` in `<W>`.

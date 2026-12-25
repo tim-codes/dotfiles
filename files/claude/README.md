@@ -244,7 +244,7 @@ one for a session, enable it with `/plugin`; the next `claude-sync` turns it
 back off. That is the lazy-load pattern. Notion work in exxo goes through the
 `claude_ai_Notion` account connector (and the `exxo-common:notion-ops` agent); the legacy
 hand-added `notion` server is retired per context with `claude mcp remove -s
-user notion`. `linear@claude-plugins-official` stays on: the parentedit
+user notion`. `linear@claude-plugins-official` stays on: theparentedit
 repo's `linear-tpe` skill calls the plugin's `mcp__plugin_linear_linear__*`
 tools by name. Figma is not a Claude Code plugin here — it is the repo-managed
 `figma` server in `mcp.shared.json` (Figma's own endpoint, tools

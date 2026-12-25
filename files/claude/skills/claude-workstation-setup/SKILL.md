@@ -481,7 +481,7 @@ installed marketplace plugin on. Notion in exxo goes through the
 `claude_ai_Notion` account connector via the `notion-ops` agent; the legacy
 hand-added `notion` server is retired with `claude mcp remove -s user notion`
 under each CLAUDE_CONFIG_DIR. `linear@claude-plugins-official` stays on because
-parentedit's `linear-tpe` skill names `mcp__plugin_linear_linear__*` tools.
+theparentedit's `linear-tpe` skill names `mcp__plugin_linear_linear__*` tools.
 Figma reaches every context as the repo-managed `figma` server in
 `mcp.shared.json` (tools `mcp__figma__*`); the claude.ai Figma connector and the
 account-synced `design` plugin (`<context>/plugins/synced/`, not managed by the
