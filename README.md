@@ -39,6 +39,7 @@ user should modify:
 2. 1Password Settings → Developer:
    * enable **Use the SSH Agent**
    * enable **Integrate with 1Password CLI**
+     (`op` finds it through `OP_BIOMETRIC_UNLOCK_ENABLED`, set in `mac.fish` and `shell/common.sh`)
    * enable **Generate SSH config file with bookmarked hosts**
 
 ### bootstrap (one command)
