@@ -1,5 +1,10 @@
 source ~/.config/fish/common.fish
 
+# macOS 27 blocks reads of another app's data, so `op` cannot read 1Password's
+# settings, takes "Integrate with 1Password CLI" as off and reports "No accounts
+# configured". This is op's own override; approvals still go through the app.
+set -gx OP_BIOMETRIC_UNLOCK_ENABLED true
+
 # gcloud: puts the SDK's own bin on PATH.
 # Anchored on brew's share/ symlink rather than the Caskroom: the cask was
 # renamed google-cloud-sdk -> gcloud-cli, and the old path silently stopped

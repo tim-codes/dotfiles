@@ -147,3 +147,10 @@ fi
 # Last, so it also catches whatever cargo's env (and anything sourced before
 # this file) appended.
 dedupe_path
+
+# macOS 27 blocks reads of another app's data, so `op` cannot read 1Password's
+# settings, takes "Integrate with 1Password CLI" as off and reports "No accounts
+# configured". This is op's own override; approvals still go through the app.
+if [ "$(uname -s)" = "Darwin" ]; then
+    export OP_BIOMETRIC_UNLOCK_ENABLED=true
+fi
