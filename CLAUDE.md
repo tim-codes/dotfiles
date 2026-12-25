@@ -35,6 +35,7 @@ This is a personal dotfiles repository for macOS and Linux development environme
 - `ux-designer-peer start|stop` - EXPERIMENTAL: opens/closes a ux-designer peer session window. Not used by the `ux-designer` skill (which runs in-session); kept for a possible future provisioning skill; source `scripts/ux-designer-peer`, on PATH via `src/bin`; test `bash tests/ux-designer-peer.sh`
 - `~/dev/dotfiles/scripts/tmux-plugins [--update]` - Converge tmux plugins on `.tmux.conf` (install missing, remove dropped, build tmux-home); called by setup-macbook and deps-up
 - `doctor-merged-branches [--dry-run] [repo-dir ...]` - Delete branches of merged GitHub PRs (local + origin) whose tip is exactly the merged head, skipping open-PR names, worktree checkouts and main; lists and confirms per repo. Fish function (`src/.config/fish/functions/`), deliberately interactive-fish only (not on PATH for Claude sessions)
+- `astris-sync [-n|--dry-run] [-y|--yes] [--push|--pull]` - Sync `~/rom/switch/astris` (Switch emulator data) between the two MacBooks by rsync over SSH, run from either: the side with the newest file wins, with a preview and a prompt; overwritten files are kept under `~/rom/switch/.astris-sync-backups/` on the receiving Mac. Fish function (`src/.config/fish/functions/`); needs SSH to the other Mac (its alias in `~/.ssh/config`, Remote Login on)
 
 ### Development
 - No build/compile step required - this is a configuration repository
