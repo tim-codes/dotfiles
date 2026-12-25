@@ -119,6 +119,20 @@ with `find -name .git -maxdepth 4`.
 
     The Air has none.
 
+### Alignment, 25 Dec 2026
+
+`--check` against the M2 still found two repos at different paths:
+
+- **exxo-platform-agent:** the M2's older top-level clone (`~/dev/exxo/exxo-platform-agent`,
+  clean, 5 commits behind, no worktrees) was deleted on Tim's instruction. The
+  canonical checkout is `platform/exxo-platform-agent` on both Macs.
+- **content-mesh:** moved on the M2 from `~/dev/content-mesh` to
+  `~/dev/oss-ref/content-mesh`, the Air's path. Its local branches and
+  uncommitted changes moved with it; it has no worktrees, and no Claude
+  sessions were recorded under the old path.
+
+exxo-infra was already aligned (22 Dec).
+
 ## Caveats
 
 - APFS is case-insensitive, so one project can be spelt `-Users-tim-Claude` on one
