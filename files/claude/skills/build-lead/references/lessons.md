@@ -112,7 +112,7 @@ user config (`-f /dev/null` for tmux). Until then, run only filtered tests.
 `testlock` also waits for the 1-minute load to drop under its ceiling, and
 a repo's heavy-slot gate can be blocked by a stale request whose holder
 died. Rule: when several lanes report "waiting on background work", check
-the load average, the testlock owner file and the heavy queue's head first.
+`testlock --status` (holder, waiters, load) and the heavy queue's head first.
 
 ## A gate script passes arguments as arrays
 

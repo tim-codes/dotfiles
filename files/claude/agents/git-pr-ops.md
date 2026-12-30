@@ -71,6 +71,9 @@ loaded skills did not come with you. These are the rules that matter here.
   of yours is already open against the same base (`gh pr list -R <repo>
   --base <base> --state open --author @me`), report it and let the caller
   decide. Never create, push to or target a `gaia/*` ref: it is Gaia's.
+- A CI failure on lint or formatting is reported as a toolchain gap too: say
+  that local tooling (pre-commit autofix, local lint scope) let it through, so
+  the caller fixes that as well as the lines.
 - Pushes: only when the brief asks. Never `--force`; `--force-with-lease`
   only when the brief asks for it by name.
 - Worktree closedown: `worktree-closedown <repo> <branch>` (pre-approved,

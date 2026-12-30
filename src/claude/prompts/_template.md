@@ -103,7 +103,12 @@ Authority (Tim's words): "<merge authority, verbatim>"; "<credential authority, 
 Operator items to raise up front: <consents, DNS, device codes, admin panels, each with
 command or URL and the step it unblocks>.
 
-Testing: squad batched testing applies. Run only focused tests for the code you changed, plus the repo's fast check (`just check` or equivalent) once before landing; do not run the full suite, `just ci` / `just verify` or a production build without a heavy slot (`mcp__squad__heavy_slot`). The trunk service runs the comprehensive gate per trunk. Open your PR against the base named above and land it with `mcp__squad__land` (never `gh pr merge` directly), and say in the report that testing was focused. (Delete this line if batched testing does not apply to this stream.)
+<!--
+Not a squad stream? Use this paragraph in place of the squad one below:
+Testing: run the fast check for what you touched, plus the test files you added or changed and the nearest existing ones in one targeted-test invocation (`just test-file <paths>` or equivalent), through `testlock`. No module suites, production builds or `just ci` / `just verify`: CI on the PR is the full gate. State the same in every lane brief you write.
+-->
+
+Testing: squad batched testing applies. Run only focused tests for the code you changed, plus the repo's fast check (`just check` or equivalent) once before landing; do not run the full suite, `just ci` / `just verify` or a production build without a heavy slot (`mcp__squad__heavy_slot`). The trunk service runs the comprehensive gate per trunk. Open your PR against the base named above and land it with `mcp__squad__land` (never `gh pr merge` directly), and say in the report that testing was focused. (Replace this line with the one in the comment above if batched testing does not apply.)
 
 Guardrails: <what the member must not do; evals kept minimal; `mcp__squad__heavy_slot`
 before any browser or Lighthouse run; anything out of bounds>. Decisions you can make,
