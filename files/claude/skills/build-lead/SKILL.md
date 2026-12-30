@@ -58,7 +58,7 @@ of your own context; take conclusions.
    `testlock` (dotfiles `src/bin/testlock`): one test run or build at a
    time, and only while the one-minute load is under N (20 on a laptop
    running a dozen sessions). Restate the rule in every brief. Lanes run
-   their own test files only; the gate is yours.
+   only their targeted checks ("Verification scope"); the gate is yours.
 6. **Tracker file.** Keep one in the scratchpad: checklist per lane, per
    gate, per open ask for the operator. Update it at every merge.
 7. Name what is production and must not be touched (live services, a
@@ -89,7 +89,7 @@ then restates, because the implementer starts fresh:
 - the shared files for this lane, and "keep edits there minimal; the second
   lane to merge resolves";
 - what is production and must not be touched;
-- which test files this lane may run, and that the full gate is not its job;
+- its exact check and test commands: no module suite, build or full gate;
 - the report contract: status, commits, concerns, deviations, in under 40
   lines.
 

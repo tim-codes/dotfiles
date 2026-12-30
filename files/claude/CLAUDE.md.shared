@@ -466,7 +466,9 @@ choices stay visible and reviewable.
 
 Delegating several pieces in one repo: lanes commit to local branches and a
 brief says "commit to `<branch>`; do not push or open a PR". You combine them
-and decide what to submit ("Branches and pull requests").
+and decide what to submit ("Branches and pull requests"). **Every lane brief
+states its verification scope and exact commands**, and slow lanes mean reading
+`testlock --status` before anything else ("Verification scope").
 
 Environment rules don't travel: skills and CLAUDE.md discipline loaded in
 the orchestrator do NOT reach a subagent's fresh context. If a delegated
@@ -524,6 +526,10 @@ The task tools are enabled by `CLAUDE_CODE_ENABLE_TODO_TOOLS` in
 ## Review threads get an outcome before merge
 
 @~/dev/exxo/skills/agent-conventions/review-threads.md
+
+## Verification scope
+
+@~/dev/exxo/skills/agent-conventions/lane-verification.md
 
 ## Branches and pull requests
 
@@ -638,17 +644,16 @@ secrets path (Secret Manager, Workload Identity Federation, Pulumi ESC).
 
 ## The fast check is necessary, not sufficient
 
-`just check` (format + lint + typecheck) is the inner loop. Before pushing
-or calling a change complete, run the repo's comprehensive gate (`just ci`
-/ `just verify`) — it includes the production build, which is where
+`just check` (format + lint + typecheck) is the inner loop. Before a change
+is called complete, the repo's comprehensive gate (`just ci` / `just verify`)
+must have passed — it includes the production build, which is where
 SSR/prerender failures and build-time-only import errors surface; a green
 `just check` has missed them by definition.
 
-Whenever lanes are combined locally before submission (a `build-lead` build
-included), "before pushing" means the one push at the end: lanes gate locally with the fast check plus their own tests,
-the build branch stays local between checkpoints, and CI runs the
-comprehensive gate once on the final push (local `just ci` only where CI
-doesn't run it).
+**It runs once, on the combined branch, never per edit or per lane**
+("Verification scope"). Where lanes are combined locally (a `build-lead` build
+included), the build branch stays local between checkpoints and CI runs the
+gate on the final push.
 
 ## Confirm material changes; proceed on trivial ones
 

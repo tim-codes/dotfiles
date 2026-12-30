@@ -40,8 +40,12 @@ rulings that bear on these tasks, each with its reason}.
 Environment, restated:
 - One test run or build at a time, host load under {N}. Run every test or
   build through `testlock <command>` from the directory it needs. Check
-  `pgrep -fl vitest` first.
-- Run only these test files: {list}. The full gate is mine.
+  `testlock --status` first.
+- Verify with exactly these: {fast check for what you touch, e.g.
+  `just check-<app>`} and {targeted-test recipe, e.g. `just test-file`}
+  {test files}, plus any test file you add, all in one invocation. No module
+  suite, build or `just ci`/`verify`: the full gate is mine.
+  {Only if nothing but a build can prove the change: that one build.}
 - Database test URL: {DATABASE_URL_TEST=...}. Use the repo's runner
   (`just`), not the raw tool.
 - Commit each step. Trailers on every commit:
