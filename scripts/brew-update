@@ -1,6 +1,8 @@
 #!/bin/zsh
 
 brewDeps=(
+    # GitHub workflow lint, run by the dotfiles pre-commit hook and tests/static-checks.sh
+    actionlint
     asciinema
     awscli
     bash
@@ -99,6 +101,8 @@ brewDeps=(
     ruff
     scdoc
     shellcheck
+    # shell formatting, run by the dotfiles pre-commit hook and tests/static-checks.sh
+    shfmt
     # Ad-hoc socket/port relays (e.g. a short-lived LAN relay of a local Unix
     # socket). Not for anything long-running or unattended.
     socat

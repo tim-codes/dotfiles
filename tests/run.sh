@@ -67,8 +67,8 @@ needs() {
         claude-kickoff*.sh | claude-sync-*.sh | squad-hooks-settings.sh | claude-config*) echo "jq" ;;
         claude-openrouter-wrapper.sh) echo "fish zsh" ;;
         vscode-config.sh) echo "zsh" ;;
-        static-checks.sh) echo "fish jq ruff shellcheck yq zsh" ;;
-        lint-staged.sh) echo "fish jq ruff shellcheck yq" ;;
+        static-checks.sh) echo "actionlint fish jq ruff shellcheck shfmt yq zsh" ;;
+        lint-staged.sh) echo "actionlint fish jq ruff shellcheck shfmt yq" ;;
         squad-config-parity.sh | squad-agent-justfile-repos.sh) echo "yq" ;;
     esac
 }

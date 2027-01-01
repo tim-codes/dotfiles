@@ -1,8 +1,7 @@
 #!/bin/bash
 # Static checks over every tracked file; nothing is executed. Shell: shellcheck errors (bash, sh)
 # and a syntax parse (zsh, fish). Python: compiles, and ruff. Config: JSON, TOML and YAML parse.
-# Layout: fish_indent, trailing whitespace. Workflows: actionlint, where it is installed. Files are
-# found through git, so a new one is covered with no edit here. With <dir>, checks the files under
+# Layout: shfmt, fish_indent, trailing whitespace. Workflows: actionlint. Files are found through git, so a new one is covered with no edit here. With <dir>, checks the files under
 # it instead (scripts/lint-staged passes a copy of the staged files).
 # Usage: bash tests/static-checks.sh [dir]
 set -uo pipefail
@@ -115,6 +114,8 @@ sys.exit(bad)' "$@"
 trailing_space() { ! LC_ALL=C grep -nE '[[:blank:]]+$' /dev/null "$@"; }
 
 run "shellcheck errors" "shellcheck -S error -f gcc" ${bash_files[@]+"${bash_files[@]}"}
+# The same flags as scripts/lint-staged.
+run "shfmt" "shfmt -i 4 -ci -bn -d" ${bash_files[@]+"${bash_files[@]}"} ${zsh_files[@]+"${zsh_files[@]}"}
 run "zsh syntax" zsh_syntax ${zsh_files[@]+"${zsh_files[@]}"}
 run "fish syntax" fish_syntax ${fish_files[@]+"${fish_files[@]}"}
 run "fish_indent" "fish_indent --check" ${fish_files[@]+"${fish_files[@]}"}
@@ -127,9 +128,5 @@ run "ruff" "ruff check --quiet --isolated --no-cache --select E401,E9,F,I" ${py_
 run "trailing whitespace" trailing_space ${bash_files[@]+"${bash_files[@]}"} ${zsh_files[@]+"${zsh_files[@]}"} \
     ${fish_files[@]+"${fish_files[@]}"} ${py_files[@]+"${py_files[@]}"} ${json_files[@]+"${json_files[@]}"} \
     ${toml_files[@]+"${toml_files[@]}"} ${yaml_files[@]+"${yaml_files[@]}"}
-if command -v actionlint >/dev/null 2>&1; then
-    run "actionlint" actionlint ${workflow_files[@]+"${workflow_files[@]}"}
-else
-    echo "skip: actionlint is not installed"
-fi
+run "actionlint" actionlint ${workflow_files[@]+"${workflow_files[@]}"}
 exit $fail

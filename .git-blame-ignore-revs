@@ -1,0 +1,5 @@
+# Commits that only reformat, for git blame to skip. GitHub reads this file by itself; locally:
+#   git blame --ignore-revs-file .git-blame-ignore-revs <file>
+
+# shfmt over every shell script (#442)
+43bf216216c1b2a7f2a80239a85ee956891a4ee8

@@ -75,6 +75,20 @@ check "broken JSON blocks" not lint
 git rm -qf bad.json
 printf 'only an unstaged problem {' >unstaged.json
 check "unstaged files are not checked" lint
+mkdir -p .github/workflows
+printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' >.github/workflows/ok.yml
+git add .github
+check "a valid workflow passes" lint
+printf 'on: push\njobs:\n  a:\n    steps:\n      - run: echo hi\n' >.github/workflows/bad.yml
+git add .github
+check "a broken workflow blocks" not lint
+git rm -qf .github/workflows/bad.yml
+printf '#!/bin/zsh\nif true; then\n  echo hi\nfi\n' >z.zsh
+printf '#!/bin/bash\nif true; then\n  echo hi\nfi\n' >s.sh
+git add z.zsh s.sh
+check "shell files pass" lint
+check "bash is formatted" eq "$(git show :s.sh | sed -n 3p)" "    echo hi"
+check "zsh is formatted" eq "$(git show :z.zsh | sed -n 3p)" "    echo hi"
 check "nothing was stashed" eq "$(git stash list)" ""
 
 if command -v just >/dev/null 2>&1; then
