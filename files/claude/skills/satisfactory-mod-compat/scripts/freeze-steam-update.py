@@ -5,7 +5,13 @@ queueing an update that would break mod compatibility.
 Steam MUST be fully closed before this runs -- it holds app state in memory and
 rewrites appmanifest_*.acf on exit, which would silently undo the edit.
 """
-import io, os, re, sys, glob, time, shutil
+import glob
+import io
+import os
+import re
+import shutil
+import sys
+import time
 
 APPID    = "526870"
 DEPOT    = "526871"
@@ -17,6 +23,7 @@ def fail(m):
 
 # --- Steam must not be running -----------------------------------------------
 import subprocess
+
 try:
     _tl = subprocess.run(["tasklist", "/FI", "IMAGENAME eq steam.exe", "/NH"],
                          capture_output=True, text=True, timeout=30).stdout.lower()

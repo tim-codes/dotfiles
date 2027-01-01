@@ -21,15 +21,15 @@ set -gx OP_BIOMETRIC_UNLOCK_ENABLED true
 # ever starts exporting variables here as well as PATH — as of this writing the
 # whole file is one `set -gx PATH`.
 for gcloud_sdk in /opt/homebrew/share/google-cloud-sdk /usr/local/share/google-cloud-sdk
-  if test -d $gcloud_sdk/bin
-    add_to_path $gcloud_sdk/bin
-    break
-  end
+    if test -d $gcloud_sdk/bin
+        add_to_path $gcloud_sdk/bin
+        break
+    end
 end
 
 # AWS CLI completions
 if type -q aws
-  complete -c aws -f -a "(aws_completer)"
+    complete -c aws -f -a "(aws_completer)"
 end
 
 # fish aliases to mimic bash `which`
@@ -66,7 +66,7 @@ source ~/.orbstack/shell/init2.fish 2>/dev/null || :
 # content and dotfiles owns the single line that loads it. See ADR-012 in
 # ~/dev/homelab/docs/adr/. Absent on machines with no homelab clone.
 for f in $HOME/dev/homelab/projects/*/files/fish/*.fish
-  test -f $f; and source $f
+    test -f $f; and source $f
 end
 
 # fit the Ghostty quick terminal to its current screen (run from inside it).

@@ -95,6 +95,8 @@ brewDeps=(
   # from pulumi's own tap — the fully-qualified name auto-taps on install
   "pulumi/tap/esc"
   ripgrep
+  # Python lint, run by the dotfiles pre-commit hook and tests/static-checks.sh
+  ruff
   scdoc
   shellcheck
   # Ad-hoc socket/port relays (e.g. a short-lived LAN relay of a local Unix

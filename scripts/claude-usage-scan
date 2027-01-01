@@ -17,7 +17,15 @@ roots, per-skill names) and masks UUID-named MCP servers: use it for any output
 that gets committed, since the dotfiles repo is public.
 Baseline: docs/superpowers/specs/2026-10-23-usage-baseline.json in the dotfiles repo.
 """
-import argparse, collections, datetime as dt, glob, json, os, re, statistics, sys
+import argparse
+import collections
+import datetime as dt
+import glob
+import json
+import os
+import re
+import statistics
+import sys
 
 DEFAULT_ROOTS = [os.path.expanduser(p) for p in (
     "~/.claude-personal/projects", "~/.claude-reserve/projects", "~/.claude-exxo/projects", "~/.claude-exxo-personal/projects")]
@@ -182,7 +190,6 @@ def scan(a):
     seen_tool = set()
     seen_msg = set()
     sessions = {}   # sid -> [acct, first, last, n_agent_calls]
-    sub_meta = {}   # agent file path -> (type, model, desc, toolUseId)
     tool_info = {}  # toolUseId -> (type, model)  from parent Agent calls
     files = []
     tid_theme = {}   # Agent tool_use id -> GP theme

@@ -14,11 +14,10 @@ if [ -n "$p_id" ]; then
 	xdotool getactivewindow windowminimize
     else
         # Alacritty is not focused, focus it
-        wmctrl -i -a "$window_id"	
+        wmctrl -i -a "$window_id"
     fi
 else
     # Alacritty is not running, launch it with tmux
     # /home/tim/.cargo/bin/alacritty -e tmux -u new -As0
     /usr/local/bin/alacritty -e tmux -u new -As0
 fi
-

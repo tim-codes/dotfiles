@@ -1,0 +1,79 @@
+#!/bin/bash
+# Autofix lint in the staged files, then run the static checks on them. The pre-commit hook calls
+# this through `just git-pre-commit`. Fixes: trailing whitespace and the final newline,
+# fish_indent, and ruff's safe fixes (import order, unused imports). Anything left that
+# tests/static-checks.sh rejects blocks the commit.
+#
+# It works on a temporary copy of the staged content, so unstaged edits are never committed. The
+# fixed copy goes back into the index, and the working file gets the same fixes. Nothing is
+# stashed: the stash list is shared by every worktree of the clone.
+# Usage: scripts/lint-staged
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+T="$(mktemp -d)" || exit 1
+trap 'rm -rf "$T"' EXIT
+mkdir "$T/tree"
+
+die() { printf 'pre-commit: %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed (run scripts/brew-update)"; }
+
+# kind <name> <content file>: what the file is, or nothing if no fixer applies.
+kind() {
+  local first=""
+  case "$1" in
+    *.fish) echo fish; return ;;
+    *.py) echo python; return ;;
+    *.json|*.toml|*.yml|*.yaml) echo text; return ;;
+  esac
+  IFS= read -r first < <(head -c 100 "$2" | LC_ALL=C tr -d '\0') || true
+  case "$first" in
+    '#!'*python3*) echo python ;;
+    '#!'*zsh*|'#!'*bash*|'#!/bin/sh'*) echo text ;;
+  esac
+}
+
+# fix <kind> <file>: fix in place. A file that does not parse is left for the checks to report.
+fix() {
+  LC_ALL=C perl -0pi -e 's/[ \t]+$//mg; s/\n*\z/\n/ if length' "$2" || return 1
+  case "$1" in
+    fish) if fish --no-config -n "$2" 2>/dev/null; then fish_indent -w "$2"; fi ;;
+    python) ruff check --quiet --isolated --no-cache --select E401,E9,F,I --fix --exit-zero "$2" >/dev/null 2>&1 ;;
+  esac
+}
+
+git diff --cached --name-only --diff-filter=ACMRT -z >"$T/names" || exit 1
+[ -s "$T/names" ] || exit 0
+git checkout-index -z --stdin --prefix="$T/tree/" <"$T/names" || exit 1
+
+while IFS= read -r -d '' f; do
+  staged="$T/tree/$f"
+  [ -f "$staged" ] && [ ! -L "$staged" ] || continue
+  k="$(kind "$f" "$staged")"
+  case "$k" in
+    '') continue ;;
+    fish) need fish_indent ;;
+    python) need ruff ;;
+  esac
+  cp "$staged" "$T/before"
+  fix "$k" "$staged" || die "could not fix $f"
+  cmp -s "$T/before" "$staged" && continue
+  mode="$(git ls-files -s -- ":(literal)$f" | cut -d' ' -f1)"
+  blob="$(git hash-object -w --path="$f" "$staged")" || exit 1
+  git update-index --cacheinfo "$mode,$blob,$f" || exit 1
+  # The working file may hold unstaged edits too, so fix it in its own right.
+  if [ -f "$f" ] && [ ! -L "$f" ]; then
+    if cmp -s "$T/before" "$f"; then cat "$staged" >"$f"; else fix "$k" "$f"; fi
+  fi
+  printf 'pre-commit: fixed %s\n' "$f"
+  # `git commit <path>` builds the commit in a temporary index and keeps the main one locked, so
+  # the unfixed version stays staged there.
+  case "${GIT_INDEX_FILE:-}" in
+    *next-index-*) printf 'pre-commit: afterwards, run: git add %q\n' "$f" ;;
+  esac
+done <"$T/names"
+git update-index -q --refresh >/dev/null
+
+if ! bash tests/static-checks.sh "$T/tree" >"$T/out" 2>&1; then
+  grep -v '^ok: ' "$T/out" >&2
+  die "the staged files have problems that need fixing by hand (above)"
+fi

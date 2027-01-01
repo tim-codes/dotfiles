@@ -9,16 +9,16 @@
 # colon-delimited string, and every zsh spawned from fish inherits it, so a
 # space-joined value leaves non-interactive zsh with no /usr/bin or /bin at all.
 if test -z "$PATH_BASE"
-  set -x PATH_BASE (string join ':' $PATH)
+    set -x PATH_BASE (string join ':' $PATH)
 end
 
 #~~ append to $PATH idempotently...
 function add_to_path
-  for dir in $argv
-    if not contains -- "$dir" $PATH
-      set -x PATH $PATH "$dir"
+    for dir in $argv
+        if not contains -- "$dir" $PATH
+            set -x PATH $PATH "$dir"
+        end
     end
-  end
 end
 
 # note: forcing homebrew in front so we have homebrew bash in front of system bash
@@ -29,28 +29,28 @@ end
 # homebrew's `op` on macbook-m2max). Empty or absent on most machines, where it
 # costs nothing. Keep in step with common.sh, which rebuilds PATH the same way
 # for every zsh, including the ones Claude Code spawns.
-set -x PATH "$HOME/.local/priority-bin" "/opt/homebrew/bin" "/opt/homebrew/sbin" (string split ':' $PATH_BASE)
+set -x PATH "$HOME/.local/priority-bin" /opt/homebrew/bin /opt/homebrew/sbin (string split ':' $PATH_BASE)
 # $PNPM_HOME/bin before $PNPM_HOME: pnpm >= 11 puts global bins in bin/, and the
 # pre-11 shims left in $PNPM_HOME must not shadow the current installs
 add_to_path \
-  "/usr/local/bin" \
-  "/usr/bin" \
-  "/bin" \
-  "/usr/sbin" \
-  "/sbin" \
-  "$HOME/.local/bin" \
-  "$HOME/.nix-profile/bin" \
-  "$HOME/bin" \
-  "$GOPATH/bin" \
-  "$GOROOT/bin" \
-  "$PNPM_HOME/bin" \
-  "$PNPM_HOME" \
-  "$HOME/.yarn/bin" \
-  "$HOME/.config/yarn/global/node_modules/.bin" \
-  "/opt/homebrew/opt/mysql-client/bin"
+    /usr/local/bin \
+    /usr/bin \
+    /bin \
+    /usr/sbin \
+    /sbin \
+    "$HOME/.local/bin" \
+    "$HOME/.nix-profile/bin" \
+    "$HOME/bin" \
+    "$GOPATH/bin" \
+    "$GOROOT/bin" \
+    "$PNPM_HOME/bin" \
+    "$PNPM_HOME" \
+    "$HOME/.yarn/bin" \
+    "$HOME/.config/yarn/global/node_modules/.bin" \
+    /opt/homebrew/opt/mysql-client/bin
 
 function print_path
-  echo $PATH | tr ' ' '\n' | sort | bat
+    echo $PATH | tr ' ' '\n' | sort | bat
 end
 alias ppath="print_path"
 
@@ -77,12 +77,12 @@ set -gx ENABLE_LSP_TOOL 1
 
 # OpenAI key -> chatgpt-cli, opencommit
 if test -f ~/keys/openai.key
-  set -x OPENAI_KEY $(cat ~/keys/openai.key)
-  set -x OPENAI_API_KEY $OPENAI_KEY
-  # opencommit reads OCO_API_KEY from the environment. An env export instead of
-  # `opencommit config set` keeps a Node process out of every shell start (a
-  # broken Node crashed each tmux-restored pane at boot).
-  set -x OCO_API_KEY $OPENAI_KEY
+    set -x OPENAI_KEY $(cat ~/keys/openai.key)
+    set -x OPENAI_API_KEY $OPENAI_KEY
+    # opencommit reads OCO_API_KEY from the environment. An env export instead of
+    # `opencommit config set` keeps a Node process out of every shell start (a
+    # broken Node crashed each tmux-restored pane at boot).
+    set -x OCO_API_KEY $OPENAI_KEY
 end
 
 # poetry completions — generated once, not on every shell start.
@@ -113,8 +113,8 @@ end
 # Homebrew's mise also ships a fish vendor_conf.d hook that activates it before
 # this file runs; the guard keeps a second activation from stacking.
 if type -q mise
-  functions -q __mise_env_eval; or mise activate fish --quiet | source
-  add_to_path "$HOME/.local/share/mise/shims"
+    functions -q __mise_env_eval; or mise activate fish --quiet | source
+    add_to_path "$HOME/.local/share/mise/shims"
 end
 
 # zoxide
@@ -135,7 +135,7 @@ alias cl="cd ~/Claude && claude"
 
 alias mp="mkdir -p"
 if type -q lsd
-  alias ls="lsd"
+    alias ls="lsd"
 end
 alias ll="ls -l"
 alias la="ls -la"
@@ -307,7 +307,7 @@ for _line in $_lines
             if test (count $_parts) -ge 2
                 set -a _help_entries (printf '%s\t%s' $_parts[1] "$_parts[2]")
             end
-        # Multi-line function: show comment if present
+            # Multi-line function: show comment if present
         else if string match -rq '^\s*function\s+' -- $_line
             set -l _fname (string match -rg '^\s*function\s+(\S+)' -- $_line)
             if test -n "$_fname"; and not contains $_fname help add_to_path print_path fish_title
@@ -397,4 +397,3 @@ end
 function claude-default --wraps claude --description 'claude in the retired default ~/.claude context (recreates it)'
     __claude_ctx "" $argv
 end
-

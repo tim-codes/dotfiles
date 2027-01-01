@@ -25,7 +25,7 @@ filters=("$@")
 # worktree-closedown) stay in the full run.
 fast_tests=(
   # lint and static analysis
-  static-checks.sh claude-agents-lint.sh claude-skills-lint.sh
+  static-checks.sh lint-staged.sh claude-agents-lint.sh claude-skills-lint.sh
   # config validation: what claude-sync builds, the live Gaia config, VS Code
   claude-sync-agents.sh claude-sync-args.sh claude-sync-local-settings.sh claude-sync-mcp.sh
   claude-sync-openrouter.sh claude-sync-permissions.sh claude-sync-prefs.sh claude-sync-todo-env.sh
@@ -58,7 +58,8 @@ needs() {
     claude-kickoff*.sh|claude-sync-*.sh|squad-hooks-settings.sh|claude-config*) echo "jq" ;;
     claude-openrouter-wrapper.sh) echo "fish zsh" ;;
     vscode-config.sh) echo "zsh" ;;
-    static-checks.sh) echo "fish jq shellcheck yq zsh" ;;
+    static-checks.sh) echo "fish jq ruff shellcheck yq zsh" ;;
+    lint-staged.sh) echo "fish jq ruff shellcheck yq" ;;
     squad-config-parity.sh|squad-agent-justfile-repos.sh) echo "yq" ;;
   esac
 }

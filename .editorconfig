@@ -1,4 +1,5 @@
+# fish_indent (pre-commit hook) always uses 4 spaces
 [*.fish]
 indent_style = space
-indent_size = 2
-tab_width = 2
+indent_size = 4
+tab_width = 4
