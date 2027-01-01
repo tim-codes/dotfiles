@@ -91,9 +91,10 @@ case "$*" in
 esac'
 stub gh '
 case "$*" in
-  "auth status"*) up gh && { printf "github.com\n  ✓ Logged in to github.com account tim-test (keyring)\n  - Token: gho_SECRETLEAK\n"; exit 0; }
+  "auth status"*) up gh && { printf "github.com\n  ✓ Logged in to github.com account tim-test (keyring)\n  - Token: gho_SECRETLEAK\n"; [ "${STUB_gh_scopes:-ok}" = ok ] || [ -e "$STATE/gh-scope" ] && printf "  - Token scopes: \047gist\047, \047read:packages\047, \047repo\047\n" || printf "  - Token scopes: \047gist\047, \047repo\047\n"; exit 0; }
       echo "You are not logged into any GitHub hosts. SECRETLEAK" >&2; exit 1 ;;
   "auth login"*) touch "$STATE/gh"; exit 0 ;;
+  "auth refresh"*) touch "$STATE/gh-scope"; exit 0 ;;
 esac'
 stub glab '
 case "$*" in
@@ -313,9 +314,17 @@ reset; STUBENV=(STUB_gh=missing STUB_glab=missing STUB_pulumi=missing); go
 check "run, no tty: gh login not attempted" bash -c '! grep -q "^gh auth login" "$1"' _ "$STATE/calls.log"
 check "run, no tty: pulumi login not attempted" bash -c '! grep -q "^pulumi login" "$1"' _ "$STATE/calls.log"
 check "run, no tty: gh still needs-auth" row gh needs-auth
+
 check "run, no tty: glab still needs-auth" row glab needs-auth
 check "run, no tty: glab login not attempted" bash -c '! grep -q "^glab auth login" "$1"' _ "$STATE/calls.log"
 check "run, no tty: hint says a terminal is needed" grep -q 'needs a terminal' <<<"$summary"
+
+# A login without the read:packages scope is reported, with the refresh as the fix.
+reset; STUBENV=(STUB_gh_scopes=missing); go --check
+check "gh without read:packages: row needs-auth" row gh needs-auth
+check "gh without read:packages: hint is the refresh" grep -q 'gh auth refresh --hostname github.com --scopes read:packages' <<<"$out"
+check "gh without read:packages: no secret-like output" noleak
+check "gh login hint asks for read:packages" bash -c 'grep -q -- "--web --scopes read:packages" "$1"' _ "$REPO/scripts/claude-reauth"
 check "run, no tty: exit 1" test "$rc" -eq 1
 
 # An idle 1Password CLI session is refreshed in run mode (unlocks the app).

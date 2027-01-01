@@ -336,15 +336,29 @@ fix_op() { op signin >/dev/null; }
 # --- gh -----------------------------------------------------------------------------
 check_gh() {
     if ! have gh; then S=failed; N="gh not installed"; return; fi
-    local out login
+    local out login scopes
     if out="$(gh auth status --hostname github.com 2>&1)"; then
         login="$(printf '%s\n' "$out" | sed -n 's/.*Logged in to github\.com account \([^ ]*\).*/\1/p' | head -n 1)"
+        # A fresh `gh auth login` grants default scopes only, so read:packages (private
+        # npm packages in local image builds) is lost at every re-login unless asked for.
+        # Only the scopes line is read; a login that reports no scopes line is left alone.
+        scopes="$(printf '%s\n' "$out" | sed -n 's/.*Token scopes: //p' | head -n 1)"
+        if [ -n "$scopes" ] && ! printf '%s' "$scopes" | grep -q "'read:packages'"; then
+            S=needs-auth; N="github.com as ${login:-?}, without the read:packages scope"
+            FIX="gh auth refresh --hostname github.com --scopes read:packages"; TTY=1; return
+        fi
         S=ok; N="github.com as ${login:-?}"; return
     fi
     S=needs-auth; N="not logged in to github.com"
-    FIX="gh auth login --hostname github.com --git-protocol ssh --web"; TTY=1
+    FIX="gh auth login --hostname github.com --git-protocol ssh --web --scopes read:packages"; TTY=1
 }
-fix_gh() { gh auth login --hostname github.com --git-protocol ssh --web; }
+fix_gh() {
+    if gh auth status --hostname github.com >/dev/null 2>&1; then
+        gh auth refresh --hostname github.com --scopes read:packages
+    else
+        gh auth login --hostname github.com --git-protocol ssh --web --scopes read:packages
+    fi
+}
 
 # --- glab ---------------------------------------------------------------------------
 # Skipped (not needs-auth) when glab is absent, so a machine without GitLab is not blocked.
