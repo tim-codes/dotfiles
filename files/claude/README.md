@@ -370,6 +370,17 @@ Two caveats from the [docs](https://code.claude.com/docs/en/model-config):
   accept `ultracode`, and `max` is session-only unless set through
   `CLAUDE_CODE_EFFORT_LEVEL`.
 
+### Context windows per model
+
+`modelSettings.<model>.autoCompactWindow` in the shared baseline sets the token
+count at which a session auto-compacts: the full 1M for Opus and Fable (long
+projects and orchestration), 200K for Sonnet and Haiku (bounded subagent work).
+The large value has to be explicit: unset or `"auto"` compacts a 1M model at
+about 400K. Keys are exact model versions, so a new model version falls back
+to `auto` until it gets an entry here. The `--autocompact` flag and
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` override it
+([docs](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window)).
+
 ## Re-auth before an unattended run: `scripts/claude-reauth`
 
 One script checks every credential an unattended run leans on and, without
