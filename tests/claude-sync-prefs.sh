@@ -53,8 +53,8 @@ check "personal: oauthAccount preserved" jq -e '.oauthAccount.emailAddress == "s
 check "personal: projects preserved" jq -e '.projects["/x"].allowedTools == []' "$P/.claude.json"
 check "personal: counter preserved" jq -e '.numStartups == 42' "$P/.claude.json"
 check "personal: managed value reset" jq -e '.deepLinkTerminal == "iTerm"' "$P/.claude.json"
-check "personal: file mode preserved" test "$(stat -f %Lp "$P/.claude.json" 2>/dev/null || stat -c %a "$P/.claude.json")" = 640
-check "reserve: seeded file is mode 600" test "$(stat -f %Lp "$FAKE/.claude-reserve/.claude.json" 2>/dev/null || stat -c %a "$FAKE/.claude-reserve/.claude.json")" = 600
+check "personal: file mode preserved" test "$(stat -c %a "$P/.claude.json" 2>/dev/null || stat -f %Lp "$P/.claude.json")" = 640
+check "reserve: seeded file is mode 600" test "$(stat -c %a "$FAKE/.claude-reserve/.claude.json" 2>/dev/null || stat -f %Lp "$FAKE/.claude-reserve/.claude.json")" = 600
 check "apply output prints no values" bash -c '! grep -qE "sentinel|iTerm" "$1"' _ "$T/apply.log"
 check "exxo .claude.json carries no managed pref" bash -c '! jq -e has\(\"deepLinkTerminal\"\) "$1"' _ "$X/.claude.json"
 check "exxo-personal gets no managed pref" bash -c '! jq -e has\(\"deepLinkTerminal\"\) "$1"' _ "$FAKE/.claude-exxo-personal/.claude.json"

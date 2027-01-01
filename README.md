@@ -29,7 +29,7 @@ user should modify:
 ## contributing
 
 * if new files are added to dotfiles/src, then run `restow` to update symlinks
-* run the tests with `bash tests/run.sh [-v] [name-filter ...]` (every `tests/*.sh` and `tests/test_*.py`; needs `jq`, and `fish`/`zsh` for the wrapper test); run it on your Mac before pushing: CI (`.github/workflows/ci.yml`) is manual only (`gh workflow run ci.yml -R tim-codes/dotfiles --ref <branch>`), and no check is required to merge
+* run the tests with `bash tests/run.sh [-v] [name-filter ...]` (every `tests/*.sh` and `tests/test_*.py`; needs `jq`, and `fish`, `zsh`, `yq` and `shellcheck` for some tests); run it on your Mac before pushing: on pull requests CI (`.github/workflows/ci.yml`) runs only lint, config validation and light unit tests (`bash tests/run.sh --fast`), the full suite there is manual (`gh workflow run ci.yml -R tim-codes/dotfiles --ref <branch>`), and no check is required to merge
 
 ## macbook setup
 

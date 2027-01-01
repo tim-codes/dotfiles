@@ -1,15 +1,50 @@
 #!/bin/bash
 # Run the whole suite: every tests/*.sh (bash) and tests/test_*.py (python3 -I), discovered by
-# pattern so a new test file is picked up with no edit here. CI and humans run this same entry
+# pattern so a new test file is picked up with no edit here. --fast runs only the light tests
+# in fast_tests below, which is what CI runs on pull requests. CI and humans run this same entry
 # point. Exits non-zero if any test fails; a test whose prerequisite is missing is SKIPPED with
-# a printed reason, never silently. Output of a passing test is hidden (-v shows it).
-# Usage: bash tests/run.sh [-v] [name-filter ...]     e.g. bash tests/run.sh claude-sync
+# a printed reason, never silently; under --fast it FAILS, so CI cannot lose coverage that way. Output of a passing test is hidden (-v shows it).
+# Usage: bash tests/run.sh [-v] [--fast] [name-filter ...]     e.g. bash tests/run.sh claude-sync
 # Env:   TESTS_KNOWN_FAILING  space-separated test names expected to fail (reported, not fatal)
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-verbose=0
-if [ "${1:-}" = -v ]; then verbose=1; shift; fi
+verbose=0; fast=0
+while :; do
+  case "${1:-}" in
+    -v) verbose=1; shift ;;
+    --fast) fast=1; shift ;;
+    -*) printf 'run.sh: unknown option: %s\n' "$1" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
 filters=("$@")
+
+# The pull request suite: lint, config validation, static rule checks and light unit tests. Opt-in,
+# and kept to tests that take a few seconds and pass on Linux (CI runs them on ubuntu). Heavier
+# suites (claude-machine-sync, claude-reauth, claude-kickoff*, claude-openrouter-guard, testlock,
+# worktree-closedown) stay in the full run.
+fast_tests=(
+  # lint and static analysis
+  static-checks.sh claude-agents-lint.sh claude-skills-lint.sh
+  # config validation: what claude-sync builds, the live Gaia config, VS Code
+  claude-sync-agents.sh claude-sync-args.sh claude-sync-local-settings.sh claude-sync-mcp.sh
+  claude-sync-openrouter.sh claude-sync-permissions.sh claude-sync-prefs.sh claude-sync-todo-env.sh
+  squad-agent-justfile-repos.sh squad-config-parity.sh squad-hooks-settings.sh vscode-config.sh
+  # permission rules and the config audit
+  test_attended_ask_rules.py test_claude_config_audit.py test_org_apply_deny.py
+  # light unit tests
+  build-lead-slice-plan.sh claude-bounded-watch-guard.sh claude-mcp-host.sh
+  claude-openrouter-key.sh claude-openrouter-wrapper.sh claude-pr-create-guard.sh
+  claude-session-env.sh git-config-local.sh npmrc-render.sh review-ci.sh testlock-status.sh
+  ux-designer-peer.sh worktree-copy-local-env.sh test_claude_agent_model_guard.py
+  test_claude_usage_scan.py
+)
+if [ $fast = 1 ]; then
+  for t in "${fast_tests[@]}"; do
+    # A renamed or deleted test must not drop out of CI unnoticed.
+    [ -e "$here/$t" ] || { printf 'run.sh: fast_tests names a missing test: %s\n' "$t" >&2; exit 2; }
+  done
+fi
 
 # skip_reason <test-file-name>: print why the test cannot run here, or nothing if it can.
 skip_reason() {
@@ -22,6 +57,8 @@ needs() {
   case "$1" in
     claude-kickoff*.sh|claude-sync-*.sh|squad-hooks-settings.sh|claude-config*) echo "jq" ;;
     claude-openrouter-wrapper.sh) echo "fish zsh" ;;
+    vscode-config.sh) echo "zsh" ;;
+    static-checks.sh) echo "fish jq shellcheck yq zsh" ;;
     squad-config-parity.sh|squad-agent-justfile-repos.sh) echo "yq" ;;
   esac
 }
@@ -32,11 +69,17 @@ for f in "$here"/*.sh "$here"/test_*.py; do
   [ -e "$f" ] || continue
   name=$(basename "$f")
   [ "$name" = run.sh ] && continue
+  if [ $fast = 1 ]; then
+    case " ${fast_tests[*]} " in *" $name "*) ;; *) continue ;; esac
+  fi
   if [ ${#filters[@]} -gt 0 ]; then
     hit=0; for p in "${filters[@]}"; do case "$name" in *"$p"*) hit=1 ;; esac; done
     [ $hit = 1 ] || continue
   fi
   reason=$(skip_reason "$name")
+  if [ -n "$reason" ] && [ $fast = 1 ]; then
+    printf 'FAIL  %s: %s\n' "$name" "$reason"; fail=$((fail + 1)); failed+=("$name"); continue
+  fi
   if [ -n "$reason" ]; then
     printf 'SKIP  %s: %s\n' "$name" "$reason"; skipped=$((skipped + 1)); skips+=("$name"); continue
   fi

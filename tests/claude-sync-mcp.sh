@@ -90,7 +90,7 @@ check "enabledMcpServers left alone" \
     jq -e '.projects["/SECRETLEAK/project-c"].enabledMcpServers == ["computer-use"]' "$L"
 check "top-level keys kept" jq -e '.oauthAccount.emailAddress | startswith("SECRETLEAK")' "$L"
 check "hand-added server kept" jq -e '.mcpServers.Foo.type == "http"' "$L"
-check "mode stays 600" test "$(stat -f %Lp "$L" 2>/dev/null || stat -c %a "$L")" = 600
+check "mode stays 600" test "$(stat -c %a "$L" 2>/dev/null || stat -f %Lp "$L")" = 600
 check "sync prints the reset line" grep -q 'reset per-project disabled flags in 1 project(s) for: playwright' <<<"$out"
 check "sync prints no value from the file" bash -c '! grep -q SECRETLEAK <<<"$1"' _ "$out"
 # exxo-openrouter still gets the pre-existing mcpServers/prefs merge; only the

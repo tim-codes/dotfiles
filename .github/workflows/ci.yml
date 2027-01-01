@@ -1,11 +1,12 @@
 name: ci
 
-# Manual only. The suite runs locally on a macOS workstation before pushing
-# (`bash tests/run.sh`); this is a non-critical personal repo, so no check runs on
-# pull requests or pushes and nothing is required to merge. Dispatch it by hand
-# when a run on a clean GitHub macOS machine is wanted:
+# Pull requests run `fast`: lint, config validation and light unit tests (the fast_tests list
+# in tests/run.sh), on ubuntu because macOS runners can queue for 5-10 minutes. The full suite, slow tests included,
+# runs locally on a macOS workstation before pushing (`bash tests/run.sh`), or by hand on a clean
+# GitHub macOS machine:
 #   gh workflow run ci.yml -R tim-codes/dotfiles --ref <branch>
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -16,8 +17,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fast:
+    name: fast (lint, config, unit)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools the image lacks
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fish zsh
+      - name: Fast tests
+        run: bash tests/run.sh --fast
+
   test:
-    name: test (macos)
+    name: full (macos)
+    if: github.event_name == 'workflow_dispatch'
     # The suite targets macOS: tests use BSD stat/sed and /bin/bash 3.2. Public repo, so macOS minutes are free.
     runs-on: macos-latest
     timeout-minutes: 15

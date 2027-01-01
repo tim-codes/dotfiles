@@ -39,7 +39,7 @@ This is a personal dotfiles repository for macOS and Linux development environme
 
 ### Development
 - No build/compile step required - this is a configuration repository
-- Tests live in `tests/` (bash and python); run them all with `bash tests/run.sh` on a macOS workstation before pushing. CI does not run them on pull requests (manual dispatch only) and no check gates a merge, so the local run is the gate. Configuration files themselves are validated by their respective applications
+- Tests live in `tests/` (bash and python); run them all with `bash tests/run.sh` on a macOS workstation before pushing. CI runs only the light ones (lint, config validation, static rule checks, quick unit tests) on pull requests (`bash tests/run.sh --fast`, the `fast_tests` list in `tests/run.sh`, on ubuntu); the full suite in CI is manual dispatch only, and no check is required to merge, so the local full run is still the gate. Add a test to `fast_tests` only if it takes a few seconds and passes on Linux. Configuration files themselves are validated by their respective applications
 
 ## Architecture
 
