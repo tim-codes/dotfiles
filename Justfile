@@ -5,6 +5,14 @@ default:
 # Wire this clone up after checkout: the committed git hooks. Idempotent.
 install: _hooks-install
 
+# Fast checks: lint, config validation, light unit tests (what CI runs on pull requests)
+check:
+    @bash tests/run.sh --fast
+
+# The full test suite, slow tests included; run before pushing. Takes name filters: just ci claude-sync
+ci *filters:
+    @bash tests/run.sh {{ filters }}
+
 # Enable the committed native git hooks (.config/git/hooks.gitconfig). Needs git >= 2.54.
 # Local config only, never the global hooks dir; covers every worktree of this clone.
 [private]
