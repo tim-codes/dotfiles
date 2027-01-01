@@ -114,9 +114,11 @@ One exception to "account fragment wins": the permission rule arrays
 jq's `*` replaces arrays and the exxo grants would otherwise wipe the shared
 set. That is where the global permissions live (added 2026-10-23):
 `settings.shared.json` carries the read-only allow set (git/gh read
-subcommands, `just --list`, `WebSearch`,
-`mcp__ide__getDiagnostics`; no explicit `WebFetch` allows, by policy: auto mode
-decides, and `claude-config-audit` flags any that reappear in a repo's
+subcommands, `just --list`, `WebSearch`, `WebFetch`,
+`mcp__ide__getDiagnostics`; `WebFetch` is allowed whole (1 Jan 2027: auto mode
+does not decide for a subagent in don't-ask mode, which refused a redirected
+documentation host), so there are no per-domain `WebFetch` allows, and
+`claude-config-audit` flags any that reappear in a repo's
 `settings.local.json`) and the **deny floor** (`op read`, `--reveal`,
 `--show-secrets`, `pulumi`/`esc env open`, `gcloud secrets versions access`,
 each also as `* <cmd>` so a later segment matches; `Read` of `.claude.json`
