@@ -14,13 +14,14 @@ T="$(cd "$(mktemp -d)" && pwd -P)"
 pids=""
 cleanup() { for p in $pids; do kill "$p" 2>/dev/null; done; rm -rf "$T"; }
 trap cleanup EXIT
-export TESTLOCK_DIR="$T/lock.d" TESTLOCK_MAX_LOAD=99
+export TESTLOCK_DIR="$T/lock.d" TESTLOCK_MAX_LOAD=99 TESTLOCK_SLOTS=2
 fail=0
 ok() { printf 'ok: %s\n' "$*"; }
 bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
 has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 
 sleep 300 & holder=$!; pids="$pids $holder"
+sleep 300 & holder2=$!; pids="$pids $holder2"
 sleep 300 & w1=$!; pids="$pids $w1"
 sleep 300 & w2=$!; pids="$pids $w2"
 sleep 0 & dead=$!; wait "$dead"
@@ -47,6 +48,15 @@ out=$("$TL" status --json)
 has "$out" '"held":true' && has "$out" '"holder_label":"myproj"' && has "$out" '"waiters":2' \
   && has "$out" '"max_load":99' && ok "json" || bad "json: $out"
 has "$out" "$SECRET" && bad "command leaked in json" || ok "no command in json"
+
+mkdir -p "$TESTLOCK_DIR.2"; echo "$holder2 other $ts pnpm test --token $SECRET" > "$TESTLOCK_DIR.2/owner"
+out=$("$TL" --status); js=$("$TL" --status --json)
+has "$out" "2 of 2 slots" && has "$out" "holder: myproj" && has "$out" "holder: other" \
+  && ok "both holders listed" || bad "both holders: $out"
+has "$js" '"slots_used":2' && printf '%s' "$js" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert len(d["holders"])==2' \
+  && ok "json lists both holders" || bad "json holders: $js"
+has "$out$js" "$SECRET" && bad "command leaked with two holders" || ok "no command with two holders"
+rm -rf "$TESTLOCK_DIR.2"
 
 [ -e "$TESTLOCK_DIR/owner" ] && ok "status left the lock alone" || bad "status removed the lock"
 

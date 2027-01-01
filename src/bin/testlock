@@ -1,21 +1,21 @@
 #!/bin/bash
-# testlock: run ONE heavy command (a test run or a build) at a time across every
-# session on this machine, and only while the 1-minute load average is under a ceiling.
+# testlock: run at most TESTLOCK_SLOTS heavy commands (test runs or builds, default 2) at a
+# time across every session on this machine, and only while the 1-minute load average is under a ceiling.
 #
-# The machine rule it enforces: one test run or build at a time, host load under N.
+# The machine rule it enforces: two test runs or builds at a time, host load under N.
 # Several agent sessions share one box; unserialised, their suites and builds pile up
 # and every one of them times out. Wrap the heavy command, run from the directory it needs:
 #
 #   testlock pnpm vitest run src/foo.test.ts
 #   TESTLOCK_MAX_LOAD=12 testlock just ci
-#   testlock --status [--json]    counts only: lock held?, holder label and age, waiters, load
+#   testlock --status [--json]    counts only: slots in use, holder labels and ages, waiters, load
 #   testlock --help | -h          usage
 #
 # --status never takes the lock, waits or runs anything, and never prints a command line
 # or environment (the owner file's command field is deliberately not shown): use it, not
 # `ps` or `pgrep`, to look at the queue.
 #
-# The lock is a mkdir'd directory holding an `owner` file (pid, label, time, command).
+# Each slot is a mkdir'd directory (slot 1 is TESTLOCK_DIR, slot n is TESTLOCK_DIR.n) holding an `owner` file (pid, label, time, command).
 # Each waiting testlock touches <TESTLOCK_DIR>.waiters/<pid> and removes it on exit; --status
 # counts those entries, pruning dead pids with kill -0.
 # A lock whose owner pid is dead is reclaimed. While waiting, testlock says what it is
@@ -23,16 +23,17 @@
 # through (124 when timeout killed it).
 #
 # Env:
+#   TESTLOCK_SLOTS      how many commands may run at once (default 2; 1 serialises)
 #   TESTLOCK_MAX_LOAD   load-average ceiling (default 20)
 #   TESTLOCK_TIMEOUT_S  kill the command after this many seconds (default 2400)
 #   TESTLOCK_LABEL      name shown to waiters (default: basename of $PWD)
-#   TESTLOCK_DIR        lock directory (default ${XDG_RUNTIME_DIR:-/tmp}/testlock-$USER.d)
+#   TESTLOCK_DIR        slot 1's lock directory (default ${XDG_RUNTIME_DIR:-/tmp}/testlock-$USER.d)
 #   TESTLOCK_POLL_S / TESTLOCK_LOAD_POLL_S   seconds between lock / load checks (5 / 20)
 # Works under macOS /bin/bash 3.2.
 set -u
 usage() {
   echo "usage: testlock <command...>" >&2
-  echo "       testlock --status [--json]   counts only: lock, holder label and age, waiters, load" >&2
+  echo "       testlock --status [--json]   counts only: slots, holder labels and ages, waiters, load" >&2
   echo "       testlock --help | -h" >&2
 }
 case "${1:-}" in
@@ -56,6 +57,10 @@ case "$1" in
 esac
 LOCKDIR="${TESTLOCK_DIR:-${XDG_RUNTIME_DIR:-/tmp}/testlock-${USER:-$(id -un)}.d}"
 WAITDIR="$LOCKDIR.waiters"
+SLOTS="${TESTLOCK_SLOTS:-2}"
+case "$SLOTS" in
+  *[!0-9]*|""|0*) echo "testlock: TESTLOCK_SLOTS must be a whole number of 1 or more, got '$SLOTS'" >&2; exit 64 ;;
+esac
 MAX_LOAD="${TESTLOCK_MAX_LOAD:-20}"
 TIMEOUT_S="${TESTLOCK_TIMEOUT_S:-2400}"
 POLL_S="${TESTLOCK_POLL_S:-5}"
@@ -84,26 +89,33 @@ json_str() {
   printf '"%s"' "$v"
 }
 
+# slot_dir <n>: the lock directory of slot n.
+slot_dir() { if [ "$1" -eq 1 ]; then echo "$LOCKDIR"; else echo "$LOCKDIR.$1"; fi; }
+
 # status: counts only. Never prints the owner file's command field or any process data.
+# JSON: `held`, `holder_label` and `held_seconds` describe the first holder; `holders` lists all.
 status() {
-  local held=no pid="" olabel="" ots="" age="" n=0 f p holder_pid="" load
-  if [ -d "$LOCKDIR" ]; then
-    read -r pid olabel ots _ < "$LOCKDIR/owner" 2>/dev/null || true
-    holder_pid=$pid
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      held=yes
-      local e now
-      e=$(iso_epoch "$ots"); now=$(date -u +%s)
-      if [ -n "$e" ]; then age=$((now - e)); [ "$age" -ge 0 ] || age=0; fi
-    fi
-  fi
+  local used=0 pid olabel ots age n=0 f p i=1 load e now pids=" " text="" list="" first=""
+  while [ "$i" -le "$SLOTS" ]; do
+    f="$(slot_dir "$i")/owner"; i=$((i + 1))
+    pid=""; olabel=""; ots=""; age=""
+    read -r pid olabel ots _ 2>/dev/null < "$f" || true
+    if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then continue; fi
+    used=$((used + 1)); pids="$pids$pid "
+    e=$(iso_epoch "$ots"); now=$(date -u +%s)
+    if [ -n "$e" ]; then age=$((now - e)); [ "$age" -ge 0 ] || age=0; fi
+    text="${text}holder: $olabel${age:+ (held ${age}s)}
+"
+    [ -n "$first" ] || first=",\"holder_label\":$(json_str "$olabel"),\"held_seconds\":${age:-null}"
+    list="$list${list:+,}{\"label\":$(json_str "$olabel"),\"held_seconds\":${age:-null}}"
+  done
   if [ -d "$WAITDIR" ]; then
     for f in "$WAITDIR"/*; do
       [ -e "$f" ] || continue
       p=${f##*/}
       case "$p" in *[!0-9]*|"") continue ;; esac
       if kill -0 "$p" 2>/dev/null; then
-        [ "$p" = "$holder_pid" ] || n=$((n + 1))
+        case "$pids" in *" $p "*) ;; *) n=$((n + 1)) ;; esac
       else
         rm -f "$f"
       fi
@@ -111,16 +123,11 @@ status() {
   fi
   load=$(load1)
   if [ "$json" -eq 1 ]; then
-    printf '{"held":%s' "$([ "$held" = yes ] && echo true || echo false)"
-    if [ "$held" = yes ]; then
-      printf ',"holder_label":%s,"held_seconds":%s' "$(json_str "$olabel")" "${age:-null}"
-    fi
-    printf ',"waiters":%s,"load":%s,"max_load":%s}\n' "$n" "$load" "$MAX_LOAD"
+    printf '{"held":%s%s,"slots":%s,"slots_used":%s,"holders":[%s],"waiters":%s,"load":%s,"max_load":%s}\n' \
+      "$([ "$used" -gt 0 ] && echo true || echo false)" "$first" "$SLOTS" "$used" "$list" "$n" "$load" "$MAX_LOAD"
   else
-    echo "lock held: $held"
-    if [ "$held" = yes ]; then
-      echo "holder: $olabel${age:+ (held ${age}s)}"
-    fi
+    echo "lock held: $([ "$used" -gt 0 ] && echo yes || echo no) ($used of $SLOTS slots)"
+    printf '%s' "$text"
     echo "waiters: $n"
     echo "load: $load (ceiling $MAX_LOAD)"
   fi
@@ -131,11 +138,11 @@ if [ "$want_status" -eq 1 ]; then
   exit 0
 fi
 
-held_lock=0
+held_dir=""
 # shellcheck disable=SC2329  # invoked via the EXIT trap
 cleanup() {
   rm -f "$WAITDIR/$$"
-  [ "$held_lock" -eq 1 ] && rm -rf "$LOCKDIR"
+  [ -n "$held_dir" ] && rm -rf "$held_dir"
   return 0
 }
 trap cleanup EXIT
@@ -144,23 +151,36 @@ trap 'exit 143' TERM HUP
 mkdir -p "$WAITDIR" 2>/dev/null && : > "$WAITDIR/$$"
 
 waited=0
-while :; do
-  if mkdir "$LOCKDIR" 2>/dev/null; then
-    echo "$$ $label $(date -u +%FT%TZ) $*" > "$LOCKDIR/owner"
-    held_lock=1
-    rm -f "$WAITDIR/$$"
-    break
-  fi
-  owner_pid=$(cut -d' ' -f1 "$LOCKDIR/owner" 2>/dev/null)
-  if [ -n "${owner_pid:-}" ] && ! kill -0 "$owner_pid" 2>/dev/null; then
+# try_slot <dir> <command...>: take the slot, reclaiming it first if its owner is gone.
+try_slot() {
+  local dir=$1 owner_pid
+  shift
+  if ! mkdir "$dir" 2>/dev/null; then
+    owner_pid=$(cut -d' ' -f1 "$dir/owner" 2>/dev/null)
+    { [ -n "${owner_pid:-}" ] && ! kill -0 "$owner_pid" 2>/dev/null; } || return 1
     echo "testlock: reclaiming a stale lock (pid $owner_pid is gone)" >&2
-    rm -rf "$LOCKDIR"; continue
+    rm -rf "$dir"
+    mkdir "$dir" 2>/dev/null || return 1
   fi
+  held_dir=$dir
+  echo "$$ $label $(date -u +%FT%TZ) $*" > "$dir/owner"
+}
+while :; do
+  i=1
+  while [ "$i" -le "$SLOTS" ]; do
+    try_slot "$(slot_dir "$i")" "$@" && break 2
+    i=$((i + 1))
+  done
   if [ $((waited % 120)) -eq 0 ]; then
-    echo "testlock: waiting for the lock held by: $(cat "$LOCKDIR/owner" 2>/dev/null)" >&2
+    i=1
+    while [ "$i" -le "$SLOTS" ]; do
+      echo "testlock: waiting for the lock held by: $(cat "$(slot_dir "$i")/owner" 2>/dev/null)" >&2
+      i=$((i + 1))
+    done
   fi
   sleep "$POLL_S"; waited=$((waited + POLL_S))
 done
+rm -f "$WAITDIR/$$"
 
 while :; do
   load=$(load1)

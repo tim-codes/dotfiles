@@ -55,8 +55,8 @@ of your own context; take conclusions.
    `worktree-copy-local-env <worktree>`. Install dependencies in each
    worktree (they are not shared; see lessons).
 5. **Test lock and machine rule.** Many lanes share one machine. Use
-   `testlock` (dotfiles `src/bin/testlock`): one test run or build at a
-   time, and only while the one-minute load is under N (20 on a laptop
+   `testlock` (dotfiles `src/bin/testlock`): two test runs or builds at
+   a time (`TESTLOCK_SLOTS`), and only while the one-minute load is under N (20 on a laptop
    running a dozen sessions). Restate the rule in every brief. Lanes run
    only their targeted checks ("Verification scope"); the gate is yours.
 6. **Tracker file.** Keep one in the scratchpad: checklist per lane, per
