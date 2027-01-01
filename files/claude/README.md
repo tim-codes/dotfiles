@@ -160,7 +160,7 @@ context name) stays a whole-directory symlink to `files/claude/skills`. `~/.clau
 a real directory of per-skill symlinks maintained by `claude-sync`, built
 from an allow list: a `shared_skills()` list in `scripts/claude-sync` names
 the repo skills that are cross-account — currently `claude-workstation-setup`,
-`worktree-closedown`, `dotfiles-repo`, `claude-repo-config`, `reauth`, `workstation-sync`, `workstation-setup`, `dev-disk-doctor`, `ux-designer`, `odin-power-check` and `satisfactory-mod-compat` — and only those are linked into exxo;
+`worktree-closedown`, `dotfiles-repo`, `claude-repo-config`, `reauth`, `workstation-sync`, `workstation-setup`, `dev-disk-doctor`, `ux-designer`, `odin-power-check`, `satisfactory-mod-compat` and `session-context-move` — and only those are linked into exxo;
 the repo skills left out are `run-with-secrets` (name collision) and `claude-machine-sync` (personal-only: it syncs Tim's own Macs). The allow-list replaced an
 earlier exclusion list after `run-with-secrets` — homelab guidance (op-shim,
 Ansible, zima/ragnar) — turned up alongside the `exxo-common` plugin's own
