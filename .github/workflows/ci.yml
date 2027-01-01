@@ -31,6 +31,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends fish zsh
           pipx install ruff==0.17.8
+          cd "$RUNNER_TEMP"
+          curl -fsSLo shfmt https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64
+          curl -fsSLo actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          sha256sum -c - <<'EOF'
+          f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41  shfmt
+          8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz
+          EOF
+          tar xzf actionlint.tar.gz actionlint
+          sudo install shfmt actionlint /usr/local/bin/
       - name: Fast tests
         run: bash tests/run.sh --fast
 
@@ -46,6 +55,6 @@ jobs:
           persist-credentials: false
       - name: Install tools the tests use
         # bash 5: several tests use mapfile and `source <(...)`, which /bin/bash 3.2 lacks.
-        run: brew install bash jq yq fish ruff shellcheck
+        run: brew install actionlint bash fish jq ruff shellcheck shfmt yq
       - name: Test suite
         run: bash tests/run.sh

@@ -20,13 +20,13 @@ abs_dir="$(cd -- "$dir" 2>/dev/null && pwd -P)" || exit 0
 resolved="$abs_dir/$base"
 
 case "$resolved" in
-  "$primary"/*)
-    # Only warn if $primary is itself the real checkout (a .git DIRECTORY),
-    # not a linked worktree (whose .git is a FILE) — worktrees are exactly
-    # where this kind of edit is supposed to happen.
-    if [ -d "$primary/.git" ]; then
-      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"This edits the dotfiles PRIMARY checkout (%s) directly. Stow symlinks make this live on the machine immediately, before any commit. Use a git worktree instead (git worktree add ../dotfiles-<branch> <branch>) unless this specific edit is an explicitly-directed direct-to-main change."}}' "$primary"
-    fi
-    ;;
+    "$primary"/*)
+        # Only warn if $primary is itself the real checkout (a .git DIRECTORY),
+        # not a linked worktree (whose .git is a FILE) — worktrees are exactly
+        # where this kind of edit is supposed to happen.
+        if [ -d "$primary/.git" ]; then
+            printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"This edits the dotfiles PRIMARY checkout (%s) directly. Stow symlinks make this live on the machine immediately, before any commit. Use a git worktree instead (git worktree add ../dotfiles-<branch> <branch>) unless this specific edit is an explicitly-directed direct-to-main change."}}' "$primary"
+        fi
+        ;;
 esac
 exit 0

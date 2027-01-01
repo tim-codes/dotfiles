@@ -3,3 +3,10 @@
 indent_style = space
 indent_size = 4
 tab_width = 4
+
+# shfmt -i 4 -ci -bn (pre-commit hook)
+[[shell]]
+indent_style = space
+indent_size = 4
+switch_case_indent = true
+binary_next_line = true

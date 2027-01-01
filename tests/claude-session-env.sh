@@ -17,16 +17,21 @@ FH="$T/home"
 mkdir -p "$FH/.claude-personal" "$FH/.config/claude-kickoff" "$T/bin" "$FH/proj"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-has() { case "$1" in *"$2"*) ok "$3";; *) bad "$3 (wanted '$2' in: $1)";; esac; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+has() { case "$1" in *"$2"*) ok "$3" ;; *) bad "$3 (wanted '$2' in: $1)" ;; esac; }
 
 WANT="CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_SESSION_ID CLAUDE_CODE_BRIDGE_SESSION_ID CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_EXECPATH CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS CLAUDE_PID CLAUDE_EFFORT"
 KEEP="CLAUDE_CONFIG_DIR CLAUDE_CODE_ENABLE_TODO_TOOLS CLAUDE_REAUTH_TTL_HOURS ENABLE_LSP_TOOL"
 
 # --- the canonical list ---
 names() { grep -v '^[[:space:]]*\(#\|$\)' "$1" | sort; }
-[ -f "$LIST" ] && ok "list exists" || { bad "list missing: $LIST"; exit 1; }
+[ -f "$LIST" ] && ok "list exists" || {
+    bad "list missing: $LIST"; exit 1
+}
 for n in $WANT; do
     names "$LIST" | grep -qx "$n" && ok "list has $n" || bad "list lacks $n"
 done
@@ -47,7 +52,7 @@ drift="$(grep -E '^set-environment -gu ' "$TMUXCONF" | awk '{print $3}' | grep -
 [ "$drift" = "$(names "$LIST")" ] && ok "tmux.conf unset names equal the list" || bad "tmux.conf unset names differ from the list"
 
 # --- wrappers: stub claude records what it can see ---
-cat > "$T/bin/claude" <<'STUB'
+cat >"$T/bin/claude" <<'STUB'
 #!/bin/sh
 echo "cfg=${CLAUDE_CONFIG_DIR-UNSET}"
 echo "todo=${CLAUDE_CODE_ENABLE_TODO_TOOLS-UNSET}"
@@ -72,15 +77,19 @@ if command -v zsh >/dev/null; then
         has "$out" "leak=
 " "zsh: $fn sees none of the session env"
         has "$out" "ttl=7" "zsh: $fn keeps CLAUDE_REAUTH_TTL_HOURS"
-        case "$fn" in claude-default) has "$out" "cfg=UNSET" "zsh: $fn leaves CLAUDE_CONFIG_DIR unset"; has "$out" "todo=1" "zsh: $fn sets the task-tool flag";;
-            *) has "$out" "cfg=$FH/.claude" "zsh: $fn pins its context dir";; esac
+        case "$fn" in claude-default)
+            has "$out" "cfg=UNSET" "zsh: $fn leaves CLAUDE_CONFIG_DIR unset"
+            has "$out" "todo=1" "zsh: $fn sets the task-tool flag"
+            ;;
+        *) has "$out" "cfg=$FH/.claude" "zsh: $fn pins its context dir" ;; esac
     done
     # a polluted CLAUDE_CONFIG_DIR is replaced, not scrubbed away
     # missing list: loud failure naming the file, claude never runs
     mv "$FH/.config/claude-kickoff/session-env.list" "$T/list.bak"
     out="$(env -i HOME="$FH" PATH="$T/bin:/usr/bin:/bin:/opt/homebrew/bin" \
-        zsh -f -c "source '$SRC_REPO/src/.zshrc' >/dev/null 2>&1; cd '$FH/proj' && claude -p y" 2>&1)"; rc=$?
-    { [ $rc -ne 0 ] && case "$out" in *session-env.list*) true;; *) false;; esac && case "$out" in *cfg=*) false;; *) true;; esac; } \
+        zsh -f -c "source '$SRC_REPO/src/.zshrc' >/dev/null 2>&1; cd '$FH/proj' && claude -p y" 2>&1)"
+    rc=$?
+    { [ $rc -ne 0 ] && case "$out" in *session-env.list*) true ;; *) false ;; esac && case "$out" in *cfg=*) false ;; *) true ;; esac; } \
         && ok "zsh: missing list fails loudly and does not launch" || bad "zsh: missing list (rc=$rc): $out"
     mv "$T/list.bak" "$FH/.config/claude-kickoff/session-env.list"
 else
@@ -97,13 +106,13 @@ if command -v fish >/dev/null; then
         has "$out" "leak=
 " "fish: $fn sees none of the session env"
         has "$out" "ttl=7" "fish: $fn keeps CLAUDE_REAUTH_TTL_HOURS"
-        case "$fn" in claude-default) has "$out" "cfg=UNSET" "fish: $fn leaves CLAUDE_CONFIG_DIR unset";;
-            *) has "$out" "cfg=$FH/.claude" "fish: $fn pins its context dir";; esac
+        case "$fn" in claude-default) has "$out" "cfg=UNSET" "fish: $fn leaves CLAUDE_CONFIG_DIR unset" ;;
+            *) has "$out" "cfg=$FH/.claude" "fish: $fn pins its context dir" ;; esac
     done
     mv "$FH/.config/claude-kickoff/session-env.list" "$T/list.bak"
     out="$(env HOME="$FH" PATH="$T/bin:$PATH" \
         fish -c "set -p fish_function_path '$FISHFN'; source '$FISHF' 2>/dev/null; set -gx PATH '$T/bin' \$PATH; cd '$FH/proj'; claude -p y" 2>&1)"
-    { case "$out" in *session-env.list*) true;; *) false;; esac && case "$out" in *cfg=*) false;; *) true;; esac; } \
+    { case "$out" in *session-env.list*) true ;; *) false ;; esac && case "$out" in *cfg=*) false ;; *) true ;; esac; } \
         && ok "fish: missing list fails loudly and does not launch" || bad "fish: missing list: $out"
     mv "$T/list.bak" "$FH/.config/claude-kickoff/session-env.list"
 else

@@ -28,7 +28,9 @@ diff_only=0
 case "$#:${1:-}" in
     0:) ;;
     1:--diff) diff_only=1 ;;
-    *) echo "usage: claude-mcp-host [--diff]" >&2; exit 2 ;;
+    *)
+        echo "usage: claude-mcp-host [--diff]" >&2; exit 2
+        ;;
 esac
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,10 +46,16 @@ winpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf 
 
 py=""
 for c in python3 python; do
-    if command -v "$c" >/dev/null && "$c" -c '' 2>/dev/null; then py="$c"; break; fi
+    if command -v "$c" >/dev/null && "$c" -c '' 2>/dev/null; then
+        py="$c"; break
+    fi
 done
-[ -n "$py" ] || { echo "claude-mcp-host: no python - skipped $host MCP servers" >&2; exit 0; }
-command -v claude >/dev/null || { echo "claude-mcp-host: no claude CLI - skipped $host MCP servers" >&2; exit 0; }
+[ -n "$py" ] || {
+    echo "claude-mcp-host: no python - skipped $host MCP servers" >&2; exit 0
+}
+command -v claude >/dev/null || {
+    echo "claude-mcp-host: no claude CLI - skipped $host MCP servers" >&2; exit 0
+}
 
 # One line per managed server: <status>\t<name>\t<compact json>
 # status: current | missing | differs
@@ -69,8 +77,12 @@ PY
 echo "claude-mcp-host: $host -> ${live/#"$HOME"/'~'}"
 while IFS=$'\t' read -r status name cfg; do
     [ -n "$name" ] || continue
-    if [ "$status" = current ] ; then echo "  $name: current"; continue; fi
-    if [ "$diff_only" = 1 ]; then echo "  $name: $status"; continue; fi
+    if [ "$status" = current ]; then
+        echo "  $name: current"; continue
+    fi
+    if [ "$diff_only" = 1 ]; then
+        echo "  $name: $status"; continue
+    fi
     if [ "$status" = differs ]; then
         claude mcp remove -s user "$name" >/dev/null
         claude mcp add-json -s user "$name" "$cfg" >/dev/null

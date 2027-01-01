@@ -10,7 +10,8 @@ set -uo pipefail
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-REPO="$T/repo"; FAKE="$T/home"
+REPO="$T/repo"
+FAKE="$T/home"
 mkdir -p "$REPO/scripts" "$REPO/files" "$FAKE"
 cp "$SRC_REPO/scripts/claude-sync" "$REPO/scripts/"
 cp -R "$SRC_REPO/files/claude" "$REPO/files/"
@@ -18,17 +19,26 @@ for c in personal reserve exxo exxo-personal exxo-openrouter; do mkdir -p "$FAKE
 C="$REPO/files/claude"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@"; then ok "$d"; else bad "$d"; fi
+}
 sync() { HOME="$FAKE" "$REPO/scripts/claude-sync" "$@"; }
 lacks() { ! has "$@"; }
 has() { jq -e --arg r "$3" ".permissions.$2 | index([\$r]) != null" "$FAKE/.claude-$1/settings.json" >/dev/null; }
 
 # A shared rule duplicated in the account fragment must appear once.
-jq '.permissions.allow += ["WebSearch"]' "$C/settings.exxo.json" > "$T/x" && mv "$T/x" "$C/settings.exxo.json"
+jq '.permissions.allow += ["WebSearch"]' "$C/settings.exxo.json" >"$T/x" && mv "$T/x" "$C/settings.exxo.json"
 
-sync >"$T/apply.log" 2>&1 || { bad "apply exited non-zero"; cat "$T/apply.log"; }
+sync >"$T/apply.log" 2>&1 || {
+    bad "apply exited non-zero"
+    cat "$T/apply.log"
+}
 
 # Test-isolation guard: the sync must only ever touch the fake HOME.
 check "isolated: repo copy and fake HOME live under the temp dir" \
@@ -71,13 +81,13 @@ for ctx in personal reserve exxo exxo-personal; do
     # Deployment approval is a human action in the GitHub UI (ENG-762). Plain wildcards, since gh api
     # takes the path anywhere; this also denies the harmless GET listing, which is accepted.
     for r in 'Bash(*pending_deployments*)' 'Bash(*deployment_protection_rule*)' \
-             'Bash(*approveDeployments*)' 'Bash(*rejectDeployments*)'; do
+        'Bash(*approveDeployments*)' 'Bash(*rejectDeployments*)'; do
         check "$ctx: deployment approval denied: $r" has "$ctx" deny "$r"
     done
     # Only Tim dispatches exxo-infra's "Apply (org)" workflow, by hand in the GitHub UI.
     # Command examples: tests/test_org_apply_deny.py.
     for r in 'Bash(*workflow run*pulumi-up-org.yml*)' 'Bash(*workflow run*Apply (org)*)' \
-             'Bash(*pulumi-up-org.yml/dispatches*)'; do
+        'Bash(*pulumi-up-org.yml/dispatches*)'; do
         check "$ctx: org apply dispatch denied: $r" has "$ctx" deny "$r"
     done
 done
@@ -157,7 +167,7 @@ ATT_ASKS=(
 # Retired asks: substring forms that asked on any path or branch name containing the text, and
 # the process-listing asks (the session token left command lines with Gaia ENG-785).
 for r in 'Bash(git push*main*)' 'Bash(git push*master*)' 'Bash(gh api *-f*)' 'Bash(gh api *-F*)' \
-         'Bash(ps:*)' 'Bash(pgrep:*)'; do
+    'Bash(ps:*)' 'Bash(pgrep:*)'; do
     check "attended fragment no longer asks $r" \
         jq -e --arg r "$r" '(.permissions.ask // []) | index($r) == null' "$ATT"
 done
@@ -222,8 +232,8 @@ check "attended gh api read form: no write flags in allows" \
 # deny floor verbatim in every context, from shared
 for ctx in $ctxs; do
     for r in 'Bash(op read*)' 'Bash(* op read*)' 'Bash(*--reveal*)' 'Bash(*--show-secrets*)' \
-             'Bash(pulumi env open*)' 'Bash(esc env open*)' 'Bash(gcloud secrets versions access*)' \
-             'Read(**/.claude.json)' 'Read(**/.credentials.json)'; do
+        'Bash(pulumi env open*)' 'Bash(esc env open*)' 'Bash(gcloud secrets versions access*)' \
+        'Read(**/.claude.json)' 'Read(**/.credentials.json)'; do
         check "$ctx deny floor: $r" has "$ctx" deny "$r"
     done
 done

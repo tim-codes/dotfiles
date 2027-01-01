@@ -9,21 +9,28 @@ set -uo pipefail
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-REPO="$T/repo"; FAKE="$T/home"
+REPO="$T/repo"
+FAKE="$T/home"
 mkdir -p "$REPO/scripts" "$REPO/files" "$FAKE"
 cp "$SRC_REPO/scripts/claude-sync" "$REPO/scripts/"
 cp -R "$SRC_REPO/files/claude" "$REPO/files/"
 for c in personal exxo exxo-personal; do mkdir -p "$FAKE/.claude-$c"; done
 AG="$REPO/files/claude/agents"
 SHARED=(git-pr-ops sanity-cms ux-designer)
-MOVED=(implementer reviewer investigator design-architect conformity-reviewer notion-ops)  # exxo-common plugin agents now; sources retired (T9)
-MOVED_SKILLS=(squad-member squad-planner squad-leader squad-debug-review mantine-docs mantine-form mantine-combobox mantine-custom-components)  # gaia / exxo-mantine plugins now
-printf -- '---\nname: private-probe\ndescription: x\nmodel: haiku\n---\n' > "$AG/private-probe.md"
+MOVED=(implementer reviewer investigator design-architect conformity-reviewer notion-ops)                                                      # exxo-common plugin agents now; sources retired (T9)
+MOVED_SKILLS=(squad-member squad-planner squad-leader squad-debug-review mantine-docs mantine-form mantine-combobox mantine-custom-components) # gaia / exxo-mantine plugins now
+printf -- '---\nname: private-probe\ndescription: x\nmodel: haiku\n---\n' >"$AG/private-probe.md"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@"; then ok "$d"; else bad "$d"; fi
+}
 sync() { HOME="$FAKE" "$REPO/scripts/claude-sync" "$@"; }
 
 # --- diff is read-only ---
@@ -43,7 +50,7 @@ ln -s "$T/elsewhere.md" "$FAKE/.claude-exxo/agents/git-pr-ops.md"
 for n in "${MOVED[@]}"; do ln -s "$AG/$n.md" "$FAKE/.claude-exxo/agents/$n.md"; done
 mkdir -p "$FAKE/.claude-exxo/skills"
 for n in "${MOVED_SKILLS[@]}"; do ln -s "$REPO/files/claude/skills/$n" "$FAKE/.claude-exxo/skills/$n"; done
-printf -- '---\nname: handmade\ndescription: x\nmodel: haiku\n---\n' > "$FAKE/.claude-exxo/agents/handmade.md"
+printf -- '---\nname: handmade\ndescription: x\nmodel: haiku\n---\n' >"$FAKE/.claude-exxo/agents/handmade.md"
 
 out="$(sync --diff 2>&1)"
 check "diff: wrong-target link reported" grep -q 'git-pr-ops.md: wrong target (would be relinked)' <<<"$out"
@@ -51,7 +58,10 @@ check "diff: stale links reported for pruning" grep -q 'would prune: .*gone.md.*
 check "diff: unmanaged file reported for adoption" grep -q 'unmanaged, would adopt: handmade.md' <<<"$out"
 
 # --- apply ---
-sync >"$T/apply1.log" 2>&1 || { bad "apply exited non-zero"; cat "$T/apply1.log"; }
+sync >"$T/apply1.log" 2>&1 || {
+    bad "apply exited non-zero"
+    cat "$T/apply1.log"
+}
 check "personal agents is a symlink to the repo dir" \
     test "$(readlink "$FAKE/.claude-personal/agents")" = "$AG"
 check "personal sees ux-designer" test -e "$FAKE/.claude-personal/agents/ux-designer.md"

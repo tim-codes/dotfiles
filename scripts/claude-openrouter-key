@@ -11,17 +11,17 @@ KEY_FILE="$HOME/keys/openrouter.key"
 LOG="$HOME/.local/state/claude-openrouter/keyhelper.jsonl"
 
 fail() { # reason message
-  local ts
-  ts="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
-  {
-    umask 077
-    mkdir -p "$(dirname "$LOG")"
-    chmod 700 "$(dirname "$LOG")"
-    printf '{"ts": "%s", "reason": "%s"}\n' "$ts" "$1" >>"$LOG"
-    chmod 600 "$LOG"
-  } 2>/dev/null || true
-  echo "claude-openrouter-key: $2" >&2
-  exit 1
+    local ts
+    ts="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+    {
+        umask 077
+        mkdir -p "$(dirname "$LOG")"
+        chmod 700 "$(dirname "$LOG")"
+        printf '{"ts": "%s", "reason": "%s"}\n' "$ts" "$1" >>"$LOG"
+        chmod 600 "$LOG"
+    } 2>/dev/null || true
+    echo "claude-openrouter-key: $2" >&2
+    exit 1
 }
 
 [ -e "$KEY_FILE" ] || fail missing "key file missing: $KEY_FILE"
@@ -44,6 +44,6 @@ content="${content%"${content##*[![:space:]]}"}"
 [ -n "$content" ] || fail empty "key file is empty: $KEY_FILE"
 
 # Whitespace left inside would make stdout multi-line, which Claude Code rejects.
-case "$content" in *[[:space:]]*) fail malformed "key file content is malformed: $KEY_FILE";; esac
+case "$content" in *[[:space:]]*) fail malformed "key file content is malformed: $KEY_FILE" ;; esac
 
 printf '%s\n' "$content"

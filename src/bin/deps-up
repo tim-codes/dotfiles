@@ -21,9 +21,9 @@ $DOTFILES_ROOT/scripts/tmux-plugins --update
 # ~/.local/share/mise/installs/node/24 symlink on upgrade. --prune drops the
 # superseded 24.x builds.
 if command -v mise >/dev/null; then
-  mise install
-  mise upgrade --prune
-  mise reshim
+    mise install
+    mise upgrade --prune
+    mise reshim
 fi
 # nvm is no longer on PATH, but ~/.nvm/versions/node/v24.21.0 must STAY on disk:
 # the squad launchd jobs (~/Library/LaunchAgents/dev.tim.squad-*.plist) name that
@@ -32,6 +32,6 @@ fi
 # install global pnpm packages; ~/.npmrc (private @exxo-labs registry auth)
 # must be rendered first
 if command -v pnpm >/dev/null; then
-  $DOTFILES_ROOT/scripts/npmrc-render
-  $DOTFILES_ROOT/scripts/pnpm-globals
+    $DOTFILES_ROOT/scripts/npmrc-render
+    $DOTFILES_ROOT/scripts/pnpm-globals
 fi

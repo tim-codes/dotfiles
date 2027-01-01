@@ -18,7 +18,8 @@ if [ -z "${GAIA_CONTRACTS_DIR:-}" ] || [ ! -d "$ROLES" ]; then
     echo "skip: no role fragments readable (set GAIA_CONTRACTS_DIR to the squad contracts directory)"
     exit 0
 fi
-out="$("$SRC_REPO/scripts/claude-config-audit" --roles "$ROLES" 2>&1)"; rc=$?
+out="$("$SRC_REPO/scripts/claude-config-audit" --roles "$ROLES" 2>&1)"
+rc=$?
 if [ "$rc" -eq 0 ]; then
     echo "ok:   role fragments in $ROLES: deny floor present, no never-grant wildcard"
     exit 0

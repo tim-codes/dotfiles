@@ -52,7 +52,7 @@ for ctx in personal reserve exxo exxo-personal exxo-openrouter; do
             cp -L "$legacy/settings.json" "$dir/settings.json"
             echo "$dir/settings.json: seeded from ~/.claude/settings.json"
         else
-            printf '{}\n' > "$dir/settings.json"
+            printf '{}\n' >"$dir/settings.json"
             echo "$dir/settings.json: created empty"
         fi
     else

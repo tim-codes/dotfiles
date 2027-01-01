@@ -3,45 +3,45 @@
 set -euo pipefail
 
 packages=(
-  ts-node@latest
-  prettier@latest
-  opencommit@latest
-  chatgpt-cli@latest
-  @fission-ai/openspec@latest
-  npm-check-updates@latest
-  # ad-hoc process runners for one-off dev loops outside a repo; anything
-  # else project-level comes from the repo's own deps
-  concurrently@latest
-  nodemon@latest
-  # One comma-separated entry = one global group, so tsls gets `typescript` as
-  # a sibling it can resolve (see the layout comment below). typescript is
-  # pinned to major 6: typescript@latest is now 7.x (the native port), whose
-  # lib/ has no tsserver.js, so it cannot back typescript-language-server;
-  # revisit when tsls supports TS7/tsgo
-  typescript@6,typescript-language-server@latest
-  # language servers for Claude Code code intelligence (LSP plugins declare
-  # them; binaries must be on PATH) — pairs with gopls (brew), rust-analyzer
-  # (rustup), fish-lsp (below)
-  bash-language-server@latest
-  pyright@latest
-  # pinned: Gaia's broker allow-lists the flags of this exact version (add-ui-kit design.md, "Playwright MCP
-  # options"); a new upstream option is refused until classified, so bump together with the broker
-  @playwright/mcp@0.0.85
-  # markdown → OOXML conversion in the office-files skill (md2exxo-report.sh, via MD2EXXO_MARKDOWN_IT)
-  markdown-it@latest
-  # Exxo agent credential tooling (agent-run / agent-tooling); private GH
-  # Packages registry — needs the read PAT in ~/.npmrc, which
-  # scripts/npmrc-render writes from 1Password ("[EXXO] github npm read PAT"
-  # in Exxo Engineering); deps-up runs it before this script
-  @exxo-labs/agent-tooling@latest
-  # node CLIs kept off Homebrew: their formulae depend on Homebrew's `node`
-  # (v26, banned — see scripts/brew-update), so they run on nvm's Node 24 here
-  # fish language server (editor / Claude Code LSP)
-  fish-lsp@latest
-  # Vercel CLI
-  vercel@latest
-  # MongoDB shell
-  mongosh@latest
+    ts-node@latest
+    prettier@latest
+    opencommit@latest
+    chatgpt-cli@latest
+    @fission-ai/openspec@latest
+    npm-check-updates@latest
+    # ad-hoc process runners for one-off dev loops outside a repo; anything
+    # else project-level comes from the repo's own deps
+    concurrently@latest
+    nodemon@latest
+    # One comma-separated entry = one global group, so tsls gets `typescript` as
+    # a sibling it can resolve (see the layout comment below). typescript is
+    # pinned to major 6: typescript@latest is now 7.x (the native port), whose
+    # lib/ has no tsserver.js, so it cannot back typescript-language-server;
+    # revisit when tsls supports TS7/tsgo
+    typescript@6,typescript-language-server@latest
+    # language servers for Claude Code code intelligence (LSP plugins declare
+    # them; binaries must be on PATH) — pairs with gopls (brew), rust-analyzer
+    # (rustup), fish-lsp (below)
+    bash-language-server@latest
+    pyright@latest
+    # pinned: Gaia's broker allow-lists the flags of this exact version (add-ui-kit design.md, "Playwright MCP
+    # options"); a new upstream option is refused until classified, so bump together with the broker
+    @playwright/mcp@0.0.85
+    # markdown → OOXML conversion in the office-files skill (md2exxo-report.sh, via MD2EXXO_MARKDOWN_IT)
+    markdown-it@latest
+    # Exxo agent credential tooling (agent-run / agent-tooling); private GH
+    # Packages registry — needs the read PAT in ~/.npmrc, which
+    # scripts/npmrc-render writes from 1Password ("[EXXO] github npm read PAT"
+    # in Exxo Engineering); deps-up runs it before this script
+    @exxo-labs/agent-tooling@latest
+    # node CLIs kept off Homebrew: their formulae depend on Homebrew's `node`
+    # (v26, banned — see scripts/brew-update), so they run on nvm's Node 24 here
+    # fish language server (editor / Claude Code LSP)
+    fish-lsp@latest
+    # Vercel CLI
+    vercel@latest
+    # MongoDB shell
+    mongosh@latest
 )
 
 # pnpm holds back any release younger than its minimumReleaseAge (supply-chain
@@ -56,12 +56,12 @@ exempt=(--config.minimumReleaseAgeExclude='@exxo-labs/*')
 autoload -Uz is-at-least
 minPnpm=12.25.0
 pnpmVersion=$(pnpm --version) || {
-  echo "pnpm-globals: FAILED: pnpm --version" >&2
-  exit 1
+    echo "pnpm-globals: FAILED: pnpm --version" >&2
+    exit 1
 }
 if ! is-at-least "$minPnpm" "$pnpmVersion"; then
-  echo "pnpm-globals: FAILED: pnpm $pnpmVersion is older than $minPnpm; upgrade it with scripts/brew-update (deps-up runs that first)" >&2
-  exit 1
+    echo "pnpm-globals: FAILED: pnpm $pnpmVersion is older than $minPnpm; upgrade it with scripts/brew-update (deps-up runs that first)" >&2
+    exit 1
 fi
 
 # name of "name@tag" (the scope's leading @ is not a separator)
@@ -69,7 +69,7 @@ pkgName() { print -r -- "${1%@*}"; }
 
 # "name version" lines for every installed global
 installed() {
-  pnpm ls -g --json | node -e '
+    pnpm ls -g --json | node -e '
     const l = JSON.parse(require("fs").readFileSync(0, "utf8"));
     for (const p of l) for (const [n, d] of Object.entries(p.dependencies ?? {})) console.log(n, d.version);'
 }
@@ -89,8 +89,8 @@ specs=(${(s:,:)${(j:,:)packages}})
 # it, so a by-hand `pnpm add -g`/`update -g` keeps the same layout; groups made
 # under the other layout are replaced by the install below.
 if ! pnpm config set -g globalPackagesConfig.virtualStoreType project; then
-  echo "pnpm-globals: FAILED: pnpm config set -g globalPackagesConfig.virtualStoreType project" >&2
-  exit 1
+    echo "pnpm-globals: FAILED: pnpm config set -g globalPackagesConfig.virtualStoreType project" >&2
+    exit 1
 fi
 
 before=$(installed)
@@ -99,7 +99,7 @@ before=$(installed)
 # symlink per group in the global root; plain directories there can be stale
 # leftovers, and `pnpm ls -g --json` merges groups that share a package.
 groupsWith() {
-  pnpm root -g | node -e '
+    pnpm root -g | node -e '
     const fs = require("fs"), path = require("path");
     const root = fs.readFileSync(0, "utf8").trim();
     const entries = fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }) : [];
@@ -117,28 +117,28 @@ groupsWith() {
 # one is left; the install below then replaces that one.
 previous=0
 while true; do
-  found=$(groupsWith typescript) || {
-    echo "pnpm-globals: FAILED: listing the global groups that contain typescript" >&2
-    exit 1
-  }
-  typescriptGroups=(${(f)found})
-  (( ${#typescriptGroups} > 1 )) || break
-  if (( previous && ${#typescriptGroups} >= previous )); then
-    echo "pnpm-globals: FAILED: pnpm remove -g typescript did not reduce the groups containing typescript: ${typescriptGroups[*]}" >&2
-    exit 1
-  fi
-  previous=${#typescriptGroups}
-  echo "pnpm-globals: typescript is in $previous global groups, removing one"
-  if ! pnpm remove -g typescript; then
-    echo "pnpm-globals: FAILED: pnpm remove -g typescript" >&2
-    exit 1
-  fi
+    found=$(groupsWith typescript) || {
+        echo "pnpm-globals: FAILED: listing the global groups that contain typescript" >&2
+        exit 1
+    }
+    typescriptGroups=(${(f)found})
+    ((${#typescriptGroups} > 1)) || break
+    if ((previous && ${#typescriptGroups} >= previous)); then
+        echo "pnpm-globals: FAILED: pnpm remove -g typescript did not reduce the groups containing typescript: ${typescriptGroups[*]}" >&2
+        exit 1
+    fi
+    previous=${#typescriptGroups}
+    echo "pnpm-globals: typescript is in $previous global groups, removing one"
+    if ! pnpm remove -g typescript; then
+        echo "pnpm-globals: FAILED: pnpm remove -g typescript" >&2
+        exit 1
+    fi
 done
 
 echo "pnpm-globals: installing ${#specs[@]} global packages"
 if ! pnpm i -g "${exempt[@]}" "${packages[@]}"; then
-  echo "pnpm-globals: FAILED: pnpm i -g ${packages[*]}" >&2
-  exit 1
+    echo "pnpm-globals: FAILED: pnpm i -g ${packages[*]}" >&2
+    exit 1
 fi
 
 after=$(installed)
@@ -146,28 +146,28 @@ after=$(installed)
 echo "pnpm-globals: changes"
 changed=0
 for pkg in "${specs[@]}"; do
-  name=$(pkgName "$pkg")
-  old=$(print -r -- "$before" | awk -v n="$name" '$1 == n && !seen++ { print $2 }')
-  new=$(print -r -- "$after" | awk -v n="$name" '$1 == n && !seen++ { print $2 }')
-  if [[ "$old" != "$new" ]]; then
-    echo "  $name: ${old:-(new)} -> $new"
-    changed=1
-  fi
+    name=$(pkgName "$pkg")
+    old=$(print -r -- "$before" | awk -v n="$name" '$1 == n && !seen++ { print $2 }')
+    new=$(print -r -- "$after" | awk -v n="$name" '$1 == n && !seen++ { print $2 }')
+    if [[ "$old" != "$new" ]]; then
+        echo "  $name: ${old:-(new)} -> $new"
+        changed=1
+    fi
 done
-(( changed )) || echo "  none"
+((changed)) || echo "  none"
 
 # Report (not fail) any @latest entry that is still behind its dist-tag.
 for pkg in "${specs[@]}"; do
-  [[ "$pkg" == *@latest ]] || continue
-  name=$(pkgName "$pkg")
-  have=$(print -r -- "$after" | awk -v n="$name" '$1 == n { print $2 }')
-  latest=$(pnpm view "$name" version) || {
-    echo "pnpm-globals: FAILED: pnpm view $name version" >&2
-    exit 1
-  }
-  if [[ "$have" != "$latest" ]]; then
-    echo "pnpm-globals: WARNING $name is $have but latest is $latest (held back by pnpm minimumReleaseAge; the next run picks it up)" >&2
-  fi
+    [[ "$pkg" == *@latest ]] || continue
+    name=$(pkgName "$pkg")
+    have=$(print -r -- "$after" | awk -v n="$name" '$1 == n { print $2 }')
+    latest=$(pnpm view "$name" version) || {
+        echo "pnpm-globals: FAILED: pnpm view $name version" >&2
+        exit 1
+    }
+    if [[ "$have" != "$latest" ]]; then
+        echo "pnpm-globals: WARNING $name is $have but latest is $latest (held back by pnpm minimumReleaseAge; the next run picks it up)" >&2
+    fi
 done
 
 # Test the thing that matters rather than trusting the install: from the real
@@ -176,12 +176,12 @@ done
 # copy does not count) that ships lib/tsserver.js.
 echo "pnpm-globals: verifying that typescript-language-server can resolve typescript"
 found=$(groupsWith typescript-language-server) || {
-  echo "pnpm-globals: FAILED: locating the typescript-language-server group under \$(pnpm root -g)" >&2
-  exit 1
+    echo "pnpm-globals: FAILED: locating the typescript-language-server group under \$(pnpm root -g)" >&2
+    exit 1
 }
 if [[ -z "$found" ]]; then
-  echo "pnpm-globals: FAILED: no pnpm global group contains typescript-language-server (looked under $(pnpm root -g))" >&2
-  exit 1
+    echo "pnpm-globals: FAILED: no pnpm global group contains typescript-language-server (looked under $(pnpm root -g))" >&2
+    exit 1
 fi
 if ! node -e '
   const fs = require("fs"), path = require("path");
@@ -200,6 +200,6 @@ if ! node -e '
     console.log(`pnpm-globals: OK typescript-language-server resolves ${tsserver}`);
   }
 ' ${(f)found}; then
-  echo "pnpm-globals: FAILED: typescript resolution check for typescript-language-server" >&2
-  exit 1
+    echo "pnpm-globals: FAILED: typescript resolution check for typescript-language-server" >&2
+    exit 1
 fi

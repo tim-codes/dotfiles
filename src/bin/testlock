@@ -32,34 +32,43 @@
 # Works under macOS /bin/bash 3.2.
 set -u
 usage() {
-  echo "usage: testlock <command...>" >&2
-  echo "       testlock --status [--json]   counts only: slots, holder labels and ages, waiters, load" >&2
-  echo "       testlock --help | -h" >&2
+    echo "usage: testlock <command...>" >&2
+    echo "       testlock --status [--json]   counts only: slots, holder labels and ages, waiters, load" >&2
+    echo "       testlock --help | -h" >&2
 }
 case "${1:-}" in
-  -h|--help) usage; exit 0 ;;
+    -h | --help)
+        usage; exit 0
+        ;;
 esac
 if [ $# -eq 0 ]; then
-  usage
-  exit 64
+    usage
+    exit 64
 fi
-want_status=0; json=0
+want_status=0
+json=0
 case "$1" in
-  --status|status)
-    want_status=1
-    case "${2:-}" in
-      "") ;;
-      --json) json=1 ;;
-      *) usage; exit 64 ;;
-    esac
-    [ $# -le 2 ] || { usage; exit 64; }
-    ;;
+    --status | status)
+        want_status=1
+        case "${2:-}" in
+            "") ;;
+            --json) json=1 ;;
+            *)
+                usage; exit 64
+                ;;
+        esac
+        [ $# -le 2 ] || {
+            usage; exit 64
+        }
+        ;;
 esac
 LOCKDIR="${TESTLOCK_DIR:-${XDG_RUNTIME_DIR:-/tmp}/testlock-${USER:-$(id -un)}.d}"
 WAITDIR="$LOCKDIR.waiters"
 SLOTS="${TESTLOCK_SLOTS:-2}"
 case "$SLOTS" in
-  *[!0-9]*|""|0*) echo "testlock: TESTLOCK_SLOTS must be a whole number of 1 or more, got '$SLOTS'" >&2; exit 64 ;;
+    *[!0-9]* | "" | 0*)
+        echo "testlock: TESTLOCK_SLOTS must be a whole number of 1 or more, got '$SLOTS'" >&2; exit 64
+        ;;
 esac
 MAX_LOAD="${TESTLOCK_MAX_LOAD:-20}"
 TIMEOUT_S="${TESTLOCK_TIMEOUT_S:-2400}"
@@ -71,22 +80,22 @@ label="$(printf '%s' "${TESTLOCK_LABEL:-$(basename "$PWD")}" | tr -s '[:space:]'
 tmo=$(command -v timeout || command -v gtimeout || true)
 
 load1() {
-  local v
-  v=$(sysctl -n vm.loadavg 2>/dev/null | awk '{print int($2)}')
-  if [ -z "$v" ] && [ -r /proc/loadavg ]; then v=$(awk '{print int($1)}' /proc/loadavg); fi
-  echo "${v:-0}"
+    local v
+    v=$(sysctl -n vm.loadavg 2>/dev/null | awk '{print int($2)}')
+    if [ -z "$v" ] && [ -r /proc/loadavg ]; then v=$(awk '{print int($1)}' /proc/loadavg); fi
+    echo "${v:-0}"
 }
 
 # iso_epoch <ISO-8601 UTC>: epoch seconds (BSD date, then GNU date), empty if unparsable.
 iso_epoch() {
-  date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null || date -u -d "$1" +%s 2>/dev/null
+    date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null || date -u -d "$1" +%s 2>/dev/null
 }
 
 # json_str <s>: s as a JSON string.
 json_str() {
-  local v=${1//\\/\\\\}
-  v=${v//\"/\\\"}
-  printf '"%s"' "$v"
+    local v=${1//\\/\\\\}
+    v=${v//\"/\\\"}
+    printf '"%s"' "$v"
 }
 
 # slot_dir <n>: the lock directory of slot n.
@@ -95,105 +104,116 @@ slot_dir() { if [ "$1" -eq 1 ]; then echo "$LOCKDIR"; else echo "$LOCKDIR.$1"; f
 # status: counts only. Never prints the owner file's command field or any process data.
 # JSON: `held`, `holder_label` and `held_seconds` describe the first holder; `holders` lists all.
 status() {
-  local used=0 pid olabel ots age n=0 f p i=1 load e now pids=" " text="" list="" first=""
-  while [ "$i" -le "$SLOTS" ]; do
-    f="$(slot_dir "$i")/owner"; i=$((i + 1))
-    pid=""; olabel=""; ots=""; age=""
-    read -r pid olabel ots _ 2>/dev/null < "$f" || true
-    if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then continue; fi
-    used=$((used + 1)); pids="$pids$pid "
-    e=$(iso_epoch "$ots"); now=$(date -u +%s)
-    if [ -n "$e" ]; then age=$((now - e)); [ "$age" -ge 0 ] || age=0; fi
-    text="${text}holder: $olabel${age:+ (held ${age}s)}
+    local used=0 pid olabel ots age n=0 f p i=1 load e now pids=" " text="" list="" first=""
+    while [ "$i" -le "$SLOTS" ]; do
+        f="$(slot_dir "$i")/owner"
+        i=$((i + 1))
+        pid=""
+        olabel=""
+        ots=""
+        age=""
+        read -r pid olabel ots _ 2>/dev/null <"$f" || true
+        if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then continue; fi
+        used=$((used + 1))
+        pids="$pids$pid "
+        e=$(iso_epoch "$ots")
+        now=$(date -u +%s)
+        if [ -n "$e" ]; then
+            age=$((now - e))
+            [ "$age" -ge 0 ] || age=0
+        fi
+        text="${text}holder: $olabel${age:+ (held ${age}s)}
 "
-    [ -n "$first" ] || first=",\"holder_label\":$(json_str "$olabel"),\"held_seconds\":${age:-null}"
-    list="$list${list:+,}{\"label\":$(json_str "$olabel"),\"held_seconds\":${age:-null}}"
-  done
-  if [ -d "$WAITDIR" ]; then
-    for f in "$WAITDIR"/*; do
-      [ -e "$f" ] || continue
-      p=${f##*/}
-      case "$p" in *[!0-9]*|"") continue ;; esac
-      if kill -0 "$p" 2>/dev/null; then
-        case "$pids" in *" $p "*) ;; *) n=$((n + 1)) ;; esac
-      else
-        rm -f "$f"
-      fi
+        [ -n "$first" ] || first=",\"holder_label\":$(json_str "$olabel"),\"held_seconds\":${age:-null}"
+        list="$list${list:+,}{\"label\":$(json_str "$olabel"),\"held_seconds\":${age:-null}}"
     done
-  fi
-  load=$(load1)
-  if [ "$json" -eq 1 ]; then
-    printf '{"held":%s%s,"slots":%s,"slots_used":%s,"holders":[%s],"waiters":%s,"load":%s,"max_load":%s}\n' \
-      "$([ "$used" -gt 0 ] && echo true || echo false)" "$first" "$SLOTS" "$used" "$list" "$n" "$load" "$MAX_LOAD"
-  else
-    echo "lock held: $([ "$used" -gt 0 ] && echo yes || echo no) ($used of $SLOTS slots)"
-    printf '%s' "$text"
-    echo "waiters: $n"
-    echo "load: $load (ceiling $MAX_LOAD)"
-  fi
+    if [ -d "$WAITDIR" ]; then
+        for f in "$WAITDIR"/*; do
+            [ -e "$f" ] || continue
+            p=${f##*/}
+            case "$p" in *[!0-9]* | "") continue ;; esac
+            if kill -0 "$p" 2>/dev/null; then
+                case "$pids" in *" $p "*) ;; *) n=$((n + 1)) ;; esac
+            else
+                rm -f "$f"
+            fi
+        done
+    fi
+    load=$(load1)
+    if [ "$json" -eq 1 ]; then
+        printf '{"held":%s%s,"slots":%s,"slots_used":%s,"holders":[%s],"waiters":%s,"load":%s,"max_load":%s}\n' \
+            "$([ "$used" -gt 0 ] && echo true || echo false)" "$first" "$SLOTS" "$used" "$list" "$n" "$load" "$MAX_LOAD"
+    else
+        echo "lock held: $([ "$used" -gt 0 ] && echo yes || echo no) ($used of $SLOTS slots)"
+        printf '%s' "$text"
+        echo "waiters: $n"
+        echo "load: $load (ceiling $MAX_LOAD)"
+    fi
 }
 
 if [ "$want_status" -eq 1 ]; then
-  status
-  exit 0
+    status
+    exit 0
 fi
 
 held_dir=""
 # shellcheck disable=SC2329  # invoked via the EXIT trap
 cleanup() {
-  rm -f "$WAITDIR/$$"
-  [ -n "$held_dir" ] && rm -rf "$held_dir"
-  return 0
+    rm -f "$WAITDIR/$$"
+    [ -n "$held_dir" ] && rm -rf "$held_dir"
+    return 0
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
-mkdir -p "$WAITDIR" 2>/dev/null && : > "$WAITDIR/$$"
+mkdir -p "$WAITDIR" 2>/dev/null && : >"$WAITDIR/$$"
 
 waited=0
 # try_slot <dir> <command...>: take the slot, reclaiming it first if its owner is gone.
 try_slot() {
-  local dir=$1 owner_pid
-  shift
-  if ! mkdir "$dir" 2>/dev/null; then
-    owner_pid=$(cut -d' ' -f1 "$dir/owner" 2>/dev/null)
-    { [ -n "${owner_pid:-}" ] && ! kill -0 "$owner_pid" 2>/dev/null; } || return 1
-    echo "testlock: reclaiming a stale lock (pid $owner_pid is gone)" >&2
-    rm -rf "$dir"
-    mkdir "$dir" 2>/dev/null || return 1
-  fi
-  held_dir=$dir
-  echo "$$ $label $(date -u +%FT%TZ) $*" > "$dir/owner"
+    local dir=$1 owner_pid
+    shift
+    if ! mkdir "$dir" 2>/dev/null; then
+        owner_pid=$(cut -d' ' -f1 "$dir/owner" 2>/dev/null)
+        { [ -n "${owner_pid:-}" ] && ! kill -0 "$owner_pid" 2>/dev/null; } || return 1
+        echo "testlock: reclaiming a stale lock (pid $owner_pid is gone)" >&2
+        rm -rf "$dir"
+        mkdir "$dir" 2>/dev/null || return 1
+    fi
+    held_dir=$dir
+    echo "$$ $label $(date -u +%FT%TZ) $*" >"$dir/owner"
 }
 while :; do
-  i=1
-  while [ "$i" -le "$SLOTS" ]; do
-    try_slot "$(slot_dir "$i")" "$@" && break 2
-    i=$((i + 1))
-  done
-  if [ $((waited % 120)) -eq 0 ]; then
     i=1
     while [ "$i" -le "$SLOTS" ]; do
-      echo "testlock: waiting for the lock held by: $(cat "$(slot_dir "$i")/owner" 2>/dev/null)" >&2
-      i=$((i + 1))
+        try_slot "$(slot_dir "$i")" "$@" && break 2
+        i=$((i + 1))
     done
-  fi
-  sleep "$POLL_S"; waited=$((waited + POLL_S))
+    if [ $((waited % 120)) -eq 0 ]; then
+        i=1
+        while [ "$i" -le "$SLOTS" ]; do
+            echo "testlock: waiting for the lock held by: $(cat "$(slot_dir "$i")/owner" 2>/dev/null)" >&2
+            i=$((i + 1))
+        done
+    fi
+    sleep "$POLL_S"
+    waited=$((waited + POLL_S))
 done
 rm -f "$WAITDIR/$$"
 
 while :; do
-  load=$(load1)
-  [ "$load" -lt "$MAX_LOAD" ] && break
-  echo "testlock: load $load >= $MAX_LOAD, waiting $LOAD_POLL_S s" >&2; sleep "$LOAD_POLL_S"
+    load=$(load1)
+    [ "$load" -lt "$MAX_LOAD" ] && break
+    echo "testlock: load $load >= $MAX_LOAD, waiting $LOAD_POLL_S s" >&2
+    sleep "$LOAD_POLL_S"
 done
 
 echo "testlock: running ($label): $*" >&2
 if [ -n "$tmo" ]; then
-  "$tmo" --signal=TERM --kill-after=30 "$TIMEOUT_S" "$@"
+    "$tmo" --signal=TERM --kill-after=30 "$TIMEOUT_S" "$@"
 else
-  echo "testlock: no timeout/gtimeout on PATH (brew install coreutils); running without a time limit" >&2
-  "$@"
+    echo "testlock: no timeout/gtimeout on PATH (brew install coreutils); running without a time limit" >&2
+    "$@"
 fi
 rc=$?
 echo "testlock: exit $rc ($label)" >&2

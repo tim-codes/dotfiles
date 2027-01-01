@@ -13,9 +13,9 @@ xcode-select --install || true
 touch ~/.zshrc
 
 # install homebrew
-if ! command -v /opt/homebrew/bin/brew &> /dev/null; then
+if ! command -v /opt/homebrew/bin/brew &>/dev/null; then
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-    echo 'PATH="/opt/homebrew/bin:$PATH"' >> ~/.zshrc
+    echo 'PATH="/opt/homebrew/bin:$PATH"' >>~/.zshrc
     source ~/.zshrc
 fi
 
@@ -59,8 +59,8 @@ EOF
 glow_pref_dir="$HOME/Library/Preferences/glow"
 mkdir -p "$glow_pref_dir"
 if [[ ! -L "$glow_pref_dir/glow.yml" ]]; then
-  rm -f "$glow_pref_dir/glow.yml"
-  ln -sf "$HOME/.config/glow/glow.yml" "$glow_pref_dir/glow.yml"
+    rm -f "$glow_pref_dir/glow.yml"
+    ln -sf "$HOME/.config/glow/glow.yml" "$glow_pref_dir/glow.yml"
 fi
 
 # LinearMouse (installed by brew-update, config stowed from src/.config/linearmouse)
@@ -82,7 +82,7 @@ defaults write com.lujjjh.LinearMouse betaChannelOn -bool true
 defaults write com.lujjjh.LinearMouse SUEnableAutomaticChecks -bool true
 defaults write com.lujjjh.LinearMouse SUAutomaticallyUpdate -bool true
 if ! osascript -e 'tell application "System Events" to get name of login items' 2>/dev/null | grep -q LinearMouse; then
-  osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/LinearMouse.app", hidden:true}'
+    osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/LinearMouse.app", hidden:true}'
 fi
 # first run on a fresh machine prompts for Accessibility permission — that
 # grant is TCC-protected and cannot be scripted without MDM; approve it once
@@ -96,19 +96,19 @@ pipx ensurepath
 # ~/.config/mise/config.toml (node = "24"); newer 24.x releases are deps-up's
 # job, not init's.
 if command -v mise >/dev/null; then
-  mise install node
+    mise install node
 fi
 
 # install claude code
 # native installer (not brew cask) so it self-updates; installs to ~/.local/bin
 if [[ ! -x $HOME/.local/bin/claude ]]; then
-  curl -fsSL https://claude.ai/install.sh | bash
+    curl -fsSL https://claude.ai/install.sh | bash
 fi
 
 # install rust
-if ! command -v rustup &> /dev/null; then
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
-  source $HOME/.cargo/env
+if ! command -v rustup &>/dev/null; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
+    source $HOME/.cargo/env
 fi
 rustup component add rust-analyzer
 
@@ -142,28 +142,28 @@ ALACRITTY_VERSION="0.17.0"
 # re-cloning; the build is ~35s, so just redo the lot.
 alacritty_current=""
 if [[ -x /Applications/Alacritty.app/Contents/MacOS/alacritty ]]; then
-  alacritty_current="$(/Applications/Alacritty.app/Contents/MacOS/alacritty --version | awk '{print $2}')"
+    alacritty_current="$(/Applications/Alacritty.app/Contents/MacOS/alacritty --version | awk '{print $2}')"
 fi
 if [[ "$alacritty_current" != "$ALACRITTY_VERSION" ]] \
-  || ! infocmp -1 alacritty >/dev/null 2>&1 \
-  || [[ ! -L /opt/homebrew/bin/alacritty ]]; then
-  alacritty_build_dir="$(mktemp -d)/alacritty"
-  git clone --depth 1 --branch "v$ALACRITTY_VERSION" git@github.com:alacritty/alacritty.git "$alacritty_build_dir"
-  (
-    cd "$alacritty_build_dir"
-    source $HOME/.cargo/env
-    make app   # needs scdoc for the man pages — it is in brewDeps
-    # Replace rather than `cp -r` over the top: copying into an existing
-    # bundle merges the two and can leave stale files from the old version.
-    rm -rf /Applications/Alacritty.app
-    cp -r target/release/osx/Alacritty.app /Applications/
-    ln -sf /Applications/Alacritty.app/Contents/MacOS/alacritty /opt/homebrew/bin/alacritty
-    # Unprivileged tic writes to ~/.terminfo, which ncurses reads — including
-    # over SSH, so remote sessions get a working TERM=alacritty too.
-    tic -xe alacritty,alacritty-direct extra/alacritty.info
-    cp extra/completions/alacritty.fish /opt/homebrew/share/fish/vendor_completions.d/ 2>/dev/null || true
-  )
-  rm -rf "$(dirname "$alacritty_build_dir")"
+    || ! infocmp -1 alacritty >/dev/null 2>&1 \
+    || [[ ! -L /opt/homebrew/bin/alacritty ]]; then
+    alacritty_build_dir="$(mktemp -d)/alacritty"
+    git clone --depth 1 --branch "v$ALACRITTY_VERSION" git@github.com:alacritty/alacritty.git "$alacritty_build_dir"
+    (
+        cd "$alacritty_build_dir"
+        source $HOME/.cargo/env
+        make app # needs scdoc for the man pages — it is in brewDeps
+        # Replace rather than `cp -r` over the top: copying into an existing
+        # bundle merges the two and can leave stale files from the old version.
+        rm -rf /Applications/Alacritty.app
+        cp -r target/release/osx/Alacritty.app /Applications/
+        ln -sf /Applications/Alacritty.app/Contents/MacOS/alacritty /opt/homebrew/bin/alacritty
+        # Unprivileged tic writes to ~/.terminfo, which ncurses reads — including
+        # over SSH, so remote sessions get a working TERM=alacritty too.
+        tic -xe alacritty,alacritty-direct extra/alacritty.info
+        cp extra/completions/alacritty.fish /opt/homebrew/share/fish/vendor_completions.d/ 2>/dev/null || true
+    )
+    rm -rf "$(dirname "$alacritty_build_dir")"
 fi
 
 # Ghostty sets TERM=xterm-ghostty, which is not in the system terminfo db, so
@@ -174,8 +174,8 @@ fi
 # Copied on every run, not only when missing, so a Ghostty upgrade's terminfo
 # replaces the old one.
 if [[ -d /Applications/Ghostty.app/Contents/Resources/terminfo ]]; then
-  mkdir -p "$HOME/.terminfo"
-  cp -R /Applications/Ghostty.app/Contents/Resources/terminfo/. "$HOME/.terminfo/"
+    mkdir -p "$HOME/.terminfo"
+    cp -R /Applications/Ghostty.app/Contents/Resources/terminfo/. "$HOME/.terminfo/"
 fi
 
 # Ghostty is dropdown-only (global quick-terminal hotkey, hidden from the dock),
@@ -185,12 +185,12 @@ fi
 # template, which then silently wins. That first launch also raises the
 # Accessibility prompt the global keybind needs: TCC-protected, approve once.
 if [[ -d /Applications/Ghostty.app ]]; then
-  if ! osascript -e 'tell application "System Events" to get name of login items' 2>/dev/null | grep -q Ghostty; then
-    osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/Ghostty.app", hidden:true}'
-  fi
-  # Only when not already running: activating a running Ghostty that has no
-  # windows makes it open a normal window, which every re-run of init would do.
-  pgrep -xq ghostty || open -a Ghostty
+    if ! osascript -e 'tell application "System Events" to get name of login items' 2>/dev/null | grep -q Ghostty; then
+        osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/Ghostty.app", hidden:true}'
+    fi
+    # Only when not already running: activating a running Ghostty that has no
+    # windows makes it open a normal window, which every re-run of init would do.
+    pgrep -xq ghostty || open -a Ghostty
 fi
 
 # tpm + exactly the plugins .tmux.conf declares (installs missing, removes

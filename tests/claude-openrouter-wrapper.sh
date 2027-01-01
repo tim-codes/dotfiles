@@ -13,7 +13,7 @@ FH="$T/home"
 mkdir -p "$FH/.claude-personal" "$FH/.config/claude-kickoff" "$T/bin" "$FH/proj"
 # the wrappers read the canonical per-session env list from $HOME
 cp "$SRC_REPO/src/.config/claude-kickoff/session-env.list" "$FH/.config/claude-kickoff/"
-cat > "$T/bin/claude" <<'STUB'
+cat >"$T/bin/claude" <<'STUB'
 #!/bin/sh
 echo "cfg=${CLAUDE_CONFIG_DIR-UNSET}"
 echo "tok=${ANTHROPIC_AUTH_TOKEN-UNSET}"
@@ -25,9 +25,12 @@ STUB
 chmod +x "$T/bin/claude"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-has() { case "$1" in *"$2"*) ok "$3";; *) bad "$3 (wanted '$2' in: $1)";; esac; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+has() { case "$1" in *"$2"*) ok "$3" ;; *) bad "$3 (wanted '$2' in: $1)" ;; esac; }
 
 HP="$(cd "$FH" && pwd -P)"
 run_zsh() { # $1 = start dir
@@ -38,7 +41,8 @@ run_zsh() { # $1 = start dir
 LEAKENV='ANTHROPIC_BASE_URL=x ANTHROPIC_API_KEY=x ANTHROPIC_AUTH_TOKEN=x ANTHROPIC_DEFAULT_OPUS_MODEL=x ANTHROPIC_DEFAULT_SONNET_MODEL=x ANTHROPIC_DEFAULT_HAIKU_MODEL=x ANTHROPIC_DEFAULT_FABLE_MODEL=x CLAUDE_CODE_SUBAGENT_MODEL=x'
 
 if command -v zsh >/dev/null; then
-    out="$(run_zsh "$FH/proj")"; rc=$?
+    out="$(run_zsh "$FH/proj")"
+    rc=$?
     [ $rc -eq 0 ] && ok "zsh: exits 0" || bad "zsh: exit $rc"
     has "$out" "cfg=$FH/.claude-exxo-openrouter" "zsh: CLAUDE_CONFIG_DIR is the openrouter context"
     has "$out" "tok=UNSET" "zsh: no ANTHROPIC_AUTH_TOKEN"

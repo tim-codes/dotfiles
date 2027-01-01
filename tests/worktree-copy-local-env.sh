@@ -19,12 +19,19 @@ git config --global init.defaultBranch main
 git config --global protocol.file.allow always
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@"; then ok "$d"; else bad "$d"; fi
+}
 
 SENTINEL="FAKE-SENTINEL-DO-NOT-PRINT"
-P="$T/primary"; W="$T/wt"
+P="$T/primary"
+W="$T/wt"
 git init -q "$P"
 mkdir -p "$P/deploy" "$P/gui" "$P/apps/web" "$P/node_modules/pkg" "$P/secretsdir" "$P/nested-repo"
 printf '.env\n.env.*\n!.env.example\nagent.env\n.envrc\n*.local.*\nnode_modules/\nsecretsdir/\nnested-repo/\n' >"$P/.gitignore"
@@ -58,8 +65,10 @@ git -C "$P" worktree add -q -b feature "$W"
 # An existing file in the worktree must survive untouched.
 echo EXISTING >"$W/agent.env"
 
-OUT="$T/out"; ERR="$T/err"
-bash "$SCRIPT" "$W" "$P" >"$OUT" 2>"$ERR"; rc=$?
+OUT="$T/out"
+ERR="$T/err"
+bash "$SCRIPT" "$W" "$P" >"$OUT" 2>"$ERR"
+rc=$?
 
 check "exit status 0" test "$rc" -eq 0
 check "root .env copied" test -f "$W/.env"

@@ -109,7 +109,8 @@ NEEDED_FILE="$REPO_DIR/files/claude/reauth-needed.toml"
 HOMELAB_JUSTFILE="$HOME/dev/homelab/justfile"
 # claude mcp list resolves project-scoped servers by cwd; ~/claude is where the
 # wrappers start sessions, and falls back to $HOME.
-MCP_CWD="$HOME/claude"; [ -d "$MCP_CWD" ] || MCP_CWD="$HOME"
+MCP_CWD="$HOME/claude"
+[ -d "$MCP_CWD" ] || MCP_CWD="$HOME"
 
 LOCAL_SH="$HOME/.config/local.sh"
 GAIA_CONFIG="$HOME/.config/squad/config.toml"
@@ -133,41 +134,72 @@ Exit 0 all ok, 1 something still needs auth, 2 usage error.
 EOF
 }
 
-MODE=run; CTX_ARG=all; TTL_HOURS=""; TTL_SOURCE=""
+MODE=run
+CTX_ARG=all
+TTL_HOURS=""
+TTL_SOURCE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --check) MODE=check ;;
-        --context) [ $# -ge 2 ] || { usage >&2; exit 2; }; CTX_ARG="$2"; shift ;;
+        --context)
+            [ $# -ge 2 ] || {
+                usage >&2; exit 2
+            }
+            CTX_ARG="$2"; shift
+            ;;
         --context=*) CTX_ARG="${1#--context=}" ;;
-        --ttl-hours) [ $# -ge 2 ] || { usage >&2; exit 2; }; TTL_HOURS="$2"; TTL_SOURCE=flag; shift ;;
-        --ttl-hours=*) TTL_HOURS="${1#--ttl-hours=}"; TTL_SOURCE=flag ;;
-        -h|--help) usage; exit 0 ;;
-        *) usage >&2; exit 2 ;;
+        --ttl-hours)
+            [ $# -ge 2 ] || {
+                usage >&2; exit 2
+            }
+            TTL_HOURS="$2"
+            TTL_SOURCE=flag; shift
+            ;;
+        --ttl-hours=*)
+            TTL_HOURS="${1#--ttl-hours=}"
+            TTL_SOURCE=flag
+            ;;
+        -h | --help)
+            usage; exit 0
+            ;;
+        *)
+            usage >&2; exit 2
+            ;;
     esac
     shift
 done
 case "$CTX_ARG" in
     all) CONTEXTS="personal reserve exxo exxo-personal" ;;
-    personal|reserve|exxo|exxo-personal) CONTEXTS="$CTX_ARG" ;;
-    *) usage >&2; exit 2 ;;
+    personal | reserve | exxo | exxo-personal) CONTEXTS="$CTX_ARG" ;;
+    *)
+        usage >&2; exit 2
+        ;;
 esac
 # Effective TTL: flag > machine-local CLAUDE_REAUTH_TTL_HOURS > built-in 12.
 if [ -z "$TTL_SOURCE" ]; then
-    local_ttl="${CLAUDE_REAUTH_TTL_HOURS:-}"; local_from="CLAUDE_REAUTH_TTL_HOURS in the environment"
+    local_ttl="${CLAUDE_REAUTH_TTL_HOURS:-}"
+    local_from="CLAUDE_REAUTH_TTL_HOURS in the environment"
     if [ -z "$local_ttl" ] && [ -f "$LOCAL_SH" ]; then
         local_ttl="$(sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}CLAUDE_REAUTH_TTL_HOURS=//p' "$LOCAL_SH" | tail -n 1 | sed 's/[[:space:]]*#.*//' | tr -d "\"' ")"
         local_from="CLAUDE_REAUTH_TTL_HOURS in ~/.config/local.sh"
     fi
     if [ -n "$local_ttl" ]; then
         case "$local_ttl" in
-            *[!0-9]*|0) echo "claude-reauth: $local_from is '$local_ttl': it must be a whole number of hours above 0" >&2; exit 2 ;;
+            *[!0-9]* | 0)
+                echo "claude-reauth: $local_from is '$local_ttl': it must be a whole number of hours above 0" >&2; exit 2
+                ;;
         esac
-        TTL_HOURS="$local_ttl"; TTL_SOURCE=local
+        TTL_HOURS="$local_ttl"
+        TTL_SOURCE=local
     else
-        TTL_HOURS=12; TTL_SOURCE=default
+        TTL_HOURS=12
+        TTL_SOURCE=default
     fi
 fi
-case "$TTL_HOURS" in ''|*[!0-9]*|0) usage >&2; exit 2 ;; esac
+case "$TTL_HOURS" in '' | *[!0-9]* | 0)
+    usage >&2; exit 2
+    ;;
+esac
 TTL_SECONDS=$((TTL_HOURS * 3600))
 case "$TTL_SOURCE" in
     flag) TTL_DESC="${TTL_HOURS}h, from --ttl-hours" ;;
@@ -175,9 +207,10 @@ case "$TTL_SOURCE" in
     *) TTL_DESC="${TTL_HOURS}h, built-in default" ;;
 esac
 
-want_personal=0; want_exxo=0
+want_personal=0
+want_exxo=0
 for c in $CONTEXTS; do
-    case "$c" in personal|reserve) want_personal=1 ;; *) want_exxo=1 ;; esac
+    case "$c" in personal | reserve) want_personal=1 ;; *) want_exxo=1 ;; esac
 done
 
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -192,27 +225,64 @@ trap 'rm -rf "$TMP"' EXIT
 # needs-auth | disabled | failed | skipped), N (one-line hint), FIX (the command shown to
 # the operator, empty when there is no CLI fix), TTY (1 = the fix needs a
 # terminal) and REFRESH (1 = ok, but run mode should still run the fix).
-R_ITEM=(); R_CHECK=(); R_CTX=(); R_SRV=(); R_S=(); R_N=(); R_FIX=(); R_TTY=(); R_REF=()
-add_row() { R_ITEM+=("$1"); R_CHECK+=("$2"); R_CTX+=("${3:-}"); R_SRV+=("${4:-}")
-            R_S+=(""); R_N+=(""); R_FIX+=(""); R_TTY+=(0); R_REF+=(0); }
+R_ITEM=()
+R_CHECK=()
+R_CTX=()
+R_SRV=()
+R_S=()
+R_N=()
+R_FIX=()
+R_TTY=()
+R_REF=()
+add_row() {
+    R_ITEM+=("$1")
+    R_CHECK+=("$2")
+    R_CTX+=("${3:-}")
+    R_SRV+=("${4:-}")
+    R_S+=("")
+    R_N+=("")
+    R_FIX+=("")
+    R_TTY+=(0)
+    R_REF+=(0)
+}
 run_check() {
     local i="$1"
-    S=failed; N=""; FIX=""; TTY=0; REFRESH=0
+    S=failed
+    N=""
+    FIX=""
+    TTY=0
+    REFRESH=0
     "check_${R_CHECK[$i]}" "${R_CTX[$i]}" "${R_SRV[$i]}"
-    R_S[$i]="$S"; R_N[$i]="$N"; R_FIX[$i]="$FIX"; R_TTY[$i]="$TTY"; R_REF[$i]="$REFRESH"
+    R_S[$i]="$S"
+    R_N[$i]="$N"
+    R_FIX[$i]="$FIX"
+    R_TTY[$i]="$TTY"
+    R_REF[$i]="$REFRESH"
 }
 
 # --- Docker / OrbStack ----------------------------------------------------------
 docker_up() { have docker && docker info >/dev/null 2>&1; }
 check_docker() {
-    if ! have docker; then S=failed; N="docker CLI not installed (OrbStack)"; return; fi
-    if docker_up; then S=ok; N="daemon running"; return; fi
-    S=needs-auth; N="daemon unreachable — OrbStack down"; FIX="orb start"
+    if ! have docker; then
+        S=failed
+        N="docker CLI not installed (OrbStack)"; return
+    fi
+    if docker_up; then
+        S=ok
+        N="daemon running"; return
+    fi
+    S=needs-auth
+    N="daemon unreachable — OrbStack down"
+    FIX="orb start"
 }
 fix_docker() {
     orb start >/dev/null 2>&1
     local n=0
-    while [ $n -lt 45 ]; do docker_up && return 0; sleep 2; n=$((n + 1)); done
+    while [ $n -lt 45 ]; do
+        docker_up && return 0
+        sleep 2
+        n=$((n + 1))
+    done
     return 1
 }
 
@@ -220,9 +290,13 @@ fix_docker() {
 # run-with-secrets skill; never stopped here — only started) ----------------------
 container_running() { [ -n "$(docker ps -q -f "name=^$1$" 2>/dev/null)" ]; }
 check_exxo_cache() {
-    if ! docker_up; then S=skipped; N="Docker down — fix docker first"; return; fi
+    if ! docker_up; then
+        S=skipped
+        N="Docker down — fix docker first"; return
+    fi
     if ! container_running exxo-1p-cache; then
-        S=needs-auth; N="exxo-1p-cache not running"
+        S=needs-auth
+        N="exxo-1p-cache not running"
         FIX="docker start exxo-1p-cache 2>/dev/null || docker run -d --restart unless-stopped --name exxo-1p-cache -p 127.0.0.1:6380:6379 redis:7-alpine redis-server --save '' --appendonly no"
         return
     fi
@@ -233,10 +307,14 @@ check_exxo_cache() {
         status="$(agent-tooling cache status 2>/dev/null)"
         case "$status" in
             *": reachable"*) ;;
-            *) S=failed; N="container up but agent-tooling reports it unreachable"; return ;;
+            *)
+                S=failed
+                N="container up but agent-tooling reports it unreachable"; return
+                ;;
         esac
     fi
-    S=ok; N="up on 127.0.0.1:6380; TTL is per run: EXXO_SECRET_CACHE_TTL_SECONDS=$TTL_SECONDS ($TTL_DESC)"
+    S=ok
+    N="up on 127.0.0.1:6380; TTL is per run: EXXO_SECRET_CACHE_TTL_SECONDS=$TTL_SECONDS ($TTL_DESC)"
 }
 fix_exxo_cache() {
     # The reference invocation from the exxo-common cache contract (idempotent).
@@ -244,13 +322,25 @@ fix_exxo_cache() {
         -p 127.0.0.1:6380:6379 redis:7-alpine redis-server --save '' --appendonly no >/dev/null 2>&1
 }
 check_homelab_cache() {
-    if [ ! -f "$HOMELAB_JUSTFILE" ]; then S=skipped; N="no ~/dev/homelab checkout"; return; fi
-    if ! docker_up; then S=skipped; N="Docker down — fix docker first"; return; fi
-    if container_running homelab-1p-cache; then
-        S=ok; N="up on 127.0.0.1:6381; TTL is per run: HOMELAB_1P_CACHE_TTL_SECONDS=$TTL_SECONDS ($TTL_DESC)"; return
+    if [ ! -f "$HOMELAB_JUSTFILE" ]; then
+        S=skipped
+        N="no ~/dev/homelab checkout"; return
     fi
-    if ! have just; then S=failed; N="homelab-1p-cache down and just not installed"; return; fi
-    S=needs-auth; N="homelab-1p-cache not running"; FIX="just --justfile ~/dev/homelab/justfile secret-cache-up"
+    if ! docker_up; then
+        S=skipped
+        N="Docker down — fix docker first"; return
+    fi
+    if container_running homelab-1p-cache; then
+        S=ok
+        N="up on 127.0.0.1:6381; TTL is per run: HOMELAB_1P_CACHE_TTL_SECONDS=$TTL_SECONDS ($TTL_DESC)"; return
+    fi
+    if ! have just; then
+        S=failed
+        N="homelab-1p-cache down and just not installed"; return
+    fi
+    S=needs-auth
+    N="homelab-1p-cache not running"
+    FIX="just --justfile ~/dev/homelab/justfile secret-cache-up"
 }
 fix_homelab_cache() { just --justfile "$HOMELAB_JUSTFILE" secret-cache-up >/dev/null 2>&1; }
 
@@ -271,34 +361,59 @@ gaia_refs() {
             print "gaia-" last "-" key "\t" ref
         }' "$GAIA_CONFIG"
 }
-gaia_key() {  # esc:<env>:<path> → the cache key, esc:v1:<env>:<path>
+gaia_key() { # esc:<env>:<path> → the cache key, esc:v1:<env>:<path>
     printf 'esc:v1:%s' "${1#esc:}"
 }
-gaia_ttl() {  # ref → remaining seconds (-1 no expiry, -2 absent); TTL only, never GET
+gaia_ttl() { # ref → remaining seconds (-1 no expiry, -2 absent); TTL only, never GET
     docker exec "$EXXO_CACHE_CONTAINER" redis-cli TTL "$(gaia_key "$1")" 2>/dev/null | tr -d '[:space:]'
 }
 human_secs() {
-    local s="$1"; [ "$s" -ge 3600 ] && printf '%dh%02dm' $((s / 3600)) $(((s % 3600) / 60)) || printf '%dm' $((s / 60))
+    local s="$1"
+    [ "$s" -ge 3600 ] && printf '%dh%02dm' $((s / 3600)) $(((s % 3600) / 60)) || printf '%dm' $((s / 60))
 }
-gaia_manifest() {  # refs-only manifest of the given refs → path
-    local f="$TMP/gaia-refs.env" n=0 r; : >"$f"; chmod 600 "$f"
-    for r in "$@"; do n=$((n + 1)); printf 'ESC_REF_%d=%s\n' "$n" "$r" >>"$f"; done
+gaia_manifest() { # refs-only manifest of the given refs → path
+    local f="$TMP/gaia-refs.env" n=0 r
+    : >"$f"
+    chmod 600 "$f"
+    for r in "$@"; do
+        n=$((n + 1))
+        printf 'ESC_REF_%d=%s\n' "$n" "$r" >>"$f"
+    done
     printf '%s' "$f"
 }
 GAIA_WARM_CMD="env AGENT_ENV_FILE=<refs-only manifest> EXXO_SECRET_CACHE_TTL_SECONDS=$TTL_SECONDS agent-run -- true"
-check_gaia_none() { S=skipped; N="$2"; }
-check_gaia_ref() {  # ctx(unused) ref
+check_gaia_none() {
+    S=skipped
+    N="$2"
+}
+check_gaia_ref() { # ctx(unused) ref
     local ref="$2" ttl
-    if ! docker_up; then S=skipped; N="Docker down — fix docker first"; return; fi
-    if ! container_running "$EXXO_CACHE_CONTAINER"; then S=skipped; N="$EXXO_CACHE_CONTAINER not running — fix that first"; return; fi
+    if ! docker_up; then
+        S=skipped
+        N="Docker down — fix docker first"; return
+    fi
+    if ! container_running "$EXXO_CACHE_CONTAINER"; then
+        S=skipped
+        N="$EXXO_CACHE_CONTAINER not running — fix that first"; return
+    fi
     ttl="$(gaia_ttl "$ref")"
     case "$ttl" in
-        ''|*[!0-9-]*) S=failed; N="could not read the cache TTL for $ref"; return ;;
-        -2) S=needs-auth; N="$ref not in the secret cache (Gaia gets 503 secret_not_cached); ESC asks for no approval"
-            FIX="$GAIA_WARM_CMD"; return ;;
-        -1) S=ok; N="$ref cached, no expiry"; return ;;
+        '' | *[!0-9-]*)
+            S=failed
+            N="could not read the cache TTL for $ref"; return
+            ;;
+        -2)
+            S=needs-auth
+            N="$ref not in the secret cache (Gaia gets 503 secret_not_cached); ESC asks for no approval"
+            FIX="$GAIA_WARM_CMD"; return
+            ;;
+        -1)
+            S=ok
+            N="$ref cached, no expiry"; return
+            ;;
     esac
-    S=ok; N="$ref cached, expires in $(human_secs "$ttl")"
+    S=ok
+    N="$ref cached, expires in $(human_secs "$ttl")"
     # Tolerance: an entry warmed moments ago is a few seconds or minutes under the
     # effective TTL (seen live 2026-11-22: "71h58m" against 72h). Flag it only
     # when meaningfully short: under 90% of the effective TTL.
@@ -306,7 +421,7 @@ check_gaia_ref() {  # ctx(unused) ref
         N="$N (shorter than the ${TTL_HOURS}h unattended run; a cache hit keeps its TTL: to renew, DEL it from the cache, then re-run)"
     fi
 }
-fix_gaia_ref() {  # warm every Gaia ref that is absent, in one agent-run, refs-only manifest
+fix_gaia_ref() { # warm every Gaia ref that is absent, in one agent-run, refs-only manifest
     local name ref refs=()
     while IFS=$'\t' read -r name ref; do
         [ -n "$ref" ] && [ "$(gaia_ttl "$ref")" = -2 ] && refs+=("$ref")
@@ -317,25 +432,37 @@ fix_gaia_ref() {  # warm every Gaia ref that is absent, in one agent-run, refs-o
 
 # --- 1Password CLI ---------------------------------------------------------------
 check_op() {
-    if ! have op; then S=failed; N="op not installed"; return; fi
+    if ! have op; then
+        S=failed
+        N="op not installed"; return
+    fi
     local email
     if email="$(op whoami --format=json 2>/dev/null | jq -r '.email // empty' 2>/dev/null)" && [ -n "$email" ]; then
-        S=ok; N="signed in as $email"; return
+        S=ok
+        N="signed in as $email"; return
     fi
     email="$(op account list --format=json 2>/dev/null | jq -r '.[0].email // empty' 2>/dev/null)"
     if [ -n "$email" ]; then
         # Idle CLI session is normal with app integration; in run mode one
         # Touch ID now also unlocks the desktop app after a reboot.
-        S=ok; N="$email configured, CLI session idle — next op call prompts Touch ID"
-        FIX="op signin"; REFRESH=1; return
+        S=ok
+        N="$email configured, CLI session idle — next op call prompts Touch ID"
+        FIX="op signin"
+        REFRESH=1; return
     fi
-    S=needs-auth; N="no 1Password account configured for the CLI"; FIX="op signin"; TTY=1
+    S=needs-auth
+    N="no 1Password account configured for the CLI"
+    FIX="op signin"
+    TTY=1
 }
 fix_op() { op signin >/dev/null; }
 
 # --- gh -----------------------------------------------------------------------------
 check_gh() {
-    if ! have gh; then S=failed; N="gh not installed"; return; fi
+    if ! have gh; then
+        S=failed
+        N="gh not installed"; return
+    fi
     local out login scopes
     if out="$(gh auth status --hostname github.com 2>&1)"; then
         login="$(printf '%s\n' "$out" | sed -n 's/.*Logged in to github\.com account \([^ ]*\).*/\1/p' | head -n 1)"
@@ -344,13 +471,18 @@ check_gh() {
         # Only the scopes line is read; a login that reports no scopes line is left alone.
         scopes="$(printf '%s\n' "$out" | sed -n 's/.*Token scopes: //p' | head -n 1)"
         if [ -n "$scopes" ] && ! printf '%s' "$scopes" | grep -q "'read:packages'"; then
-            S=needs-auth; N="github.com as ${login:-?}, without the read:packages scope"
-            FIX="gh auth refresh --hostname github.com --scopes read:packages"; TTY=1; return
+            S=needs-auth
+            N="github.com as ${login:-?}, without the read:packages scope"
+            FIX="gh auth refresh --hostname github.com --scopes read:packages"
+            TTY=1; return
         fi
-        S=ok; N="github.com as ${login:-?}"; return
+        S=ok
+        N="github.com as ${login:-?}"; return
     fi
-    S=needs-auth; N="not logged in to github.com"
-    FIX="gh auth login --hostname github.com --git-protocol ssh --web --scopes read:packages"; TTY=1
+    S=needs-auth
+    N="not logged in to github.com"
+    FIX="gh auth login --hostname github.com --git-protocol ssh --web --scopes read:packages"
+    TTY=1
 }
 fix_gh() {
     if gh auth status --hostname github.com >/dev/null 2>&1; then
@@ -363,59 +495,103 @@ fix_gh() {
 # --- glab ---------------------------------------------------------------------------
 # Skipped (not needs-auth) when glab is absent, so a machine without GitLab is not blocked.
 check_glab() {
-    if ! have glab; then S=skipped; N="glab not installed"; return; fi
+    if ! have glab; then
+        S=skipped
+        N="glab not installed"; return
+    fi
     local out login
     if out="$(glab auth status --hostname gitlab.com 2>&1)"; then
         login="$(printf '%s\n' "$out" | sed -n 's/.*Logged in to gitlab\.com as \([^ ]*\).*/\1/p' | head -n 1)"
-        S=ok; N="gitlab.com as ${login:-?}"; return
+        S=ok
+        N="gitlab.com as ${login:-?}"; return
     fi
-    S=needs-auth; N="not logged in to gitlab.com"
-    FIX="glab auth login --hostname gitlab.com --git-protocol ssh --web"; TTY=1
+    S=needs-auth
+    N="not logged in to gitlab.com"
+    FIX="glab auth login --hostname gitlab.com --git-protocol ssh --web"
+    TTY=1
 }
 fix_glab() { glab auth login --hostname gitlab.com --git-protocol ssh --web; }
 
 # --- gcloud (+ application-default credentials) --------------------------------------
 gcloud_account() { gcloud auth list --filter=status:ACTIVE --format='value(account)' 2>/dev/null | head -n 1; }
 check_gcloud() {
-    if ! have gcloud; then S=skipped; N="gcloud not installed"; return; fi
-    local acct; acct="$(gcloud_account)"
-    if [ -z "$acct" ]; then S=needs-auth; N="no active account"; FIX="gcloud auth login"; return; fi
-    if gcloud auth print-access-token >/dev/null 2>&1; then S=ok; N="$acct"; return; fi
-    S=needs-auth; N="$acct: token refresh failed (reauth required)"; FIX="gcloud auth login $acct"
+    if ! have gcloud; then
+        S=skipped
+        N="gcloud not installed"; return
+    fi
+    local acct
+    acct="$(gcloud_account)"
+    if [ -z "$acct" ]; then
+        S=needs-auth
+        N="no active account"
+        FIX="gcloud auth login"; return
+    fi
+    if gcloud auth print-access-token >/dev/null 2>&1; then
+        S=ok
+        N="$acct"; return
+    fi
+    S=needs-auth
+    N="$acct: token refresh failed (reauth required)"
+    FIX="gcloud auth login $acct"
 }
 fix_gcloud() {
-    local acct; acct="$(gcloud_account)"
+    local acct
+    acct="$(gcloud_account)"
     if [ -n "$acct" ]; then gcloud auth login "$acct"; else gcloud auth login; fi
 }
 check_gcloud_adc() {
-    if ! have gcloud; then S=skipped; N="gcloud not installed"; return; fi
-    if gcloud auth application-default print-access-token >/dev/null 2>&1; then
-        S=ok; N="application-default credentials valid"; return
+    if ! have gcloud; then
+        S=skipped
+        N="gcloud not installed"; return
     fi
-    S=needs-auth; N="no valid ADC (Pulumi's GCP provider uses it)"; FIX="gcloud auth application-default login --quiet"
+    if gcloud auth application-default print-access-token >/dev/null 2>&1; then
+        S=ok
+        N="application-default credentials valid"; return
+    fi
+    S=needs-auth
+    N="no valid ADC (Pulumi's GCP provider uses it)"
+    FIX="gcloud auth application-default login --quiet"
 }
 fix_gcloud_adc() { gcloud auth application-default login --quiet; }
 
 # --- pulumi (+ ESC) -------------------------------------------------------------------
 check_pulumi() {
-    if ! have pulumi; then S=skipped; N="pulumi not installed"; return; fi
+    if ! have pulumi; then
+        S=skipped
+        N="pulumi not installed"; return
+    fi
     local user
     if ! user="$(pulumi whoami 2>/dev/null | head -n 1)" || [ -z "$user" ]; then
-        S=needs-auth; N="not logged in"; FIX="pulumi login"; TTY=1; return
+        S=needs-auth
+        N="not logged in"
+        FIX="pulumi login"
+        TTY=1; return
     fi
-    if pulumi env ls >/dev/null 2>&1; then S=ok; N="$user; ESC reachable"; return; fi
-    S=needs-auth; N="$user, but ESC (pulumi env ls) failed"; FIX="pulumi login"; TTY=1
+    if pulumi env ls >/dev/null 2>&1; then
+        S=ok
+        N="$user; ESC reachable"; return
+    fi
+    S=needs-auth
+    N="$user, but ESC (pulumi env ls) failed"
+    FIX="pulumi login"
+    TTY=1
 }
 fix_pulumi() { pulumi login; }
 
 # --- az -------------------------------------------------------------------------------
 check_az() {
-    if ! have az; then S=skipped; N="az not installed"; return; fi
+    if ! have az; then
+        S=skipped
+        N="az not installed"; return
+    fi
     local user
     if user="$(az account show --query user.name -o tsv 2>/dev/null | head -n 1)" && [ -n "$user" ]; then
-        S=ok; N="$user"; return
+        S=ok
+        N="$user"; return
     fi
-    S=needs-auth; N="not logged in"; FIX="az login"
+    S=needs-auth
+    N="not logged in"
+    FIX="az login"
 }
 fix_az() { az login >/dev/null; }
 
@@ -437,15 +613,15 @@ needed_lines() {
             rest = ""
         }' "$NEEDED_FILE"
 }
-needed_for() {  # ctx key → server names, one per line ([all] first)
+needed_for() { # ctx key → server names, one per line ([all] first)
     needed_lines | awk -F '\t' -v c="$1" -v k="$2" '($1 == "all" || $1 == c) && $2 == k { print $3 }'
 }
 # claude mcp list for one context, reduced to "<name>\t<status>" (never targets).
 mcp_list() {
     local ctx="$1" f="$TMP/mcp-$1"
     if [ ! -f "$f" ]; then
-        (cd "$MCP_CWD" && env CLAUDE_CONFIG_DIR="$(ctx_dir "$ctx")" claude mcp list 2>/dev/null) |
-            awk '{
+        (cd "$MCP_CWD" && env CLAUDE_CONFIG_DIR="$(ctx_dir "$ctx")" claude mcp list 2>/dev/null) \
+            | awk '{
                 n = index($0, ": "); if (n == 0) next
                 rest = $0; i = 0
                 while ((j = index(substr(rest, i + 1), " - ")) > 0) i += j
@@ -455,30 +631,46 @@ mcp_list() {
     fi
     cat "$f"
 }
-mcp_status_now() {  # one server, live, via claude mcp get
-    (cd "$MCP_CWD" && env CLAUDE_CONFIG_DIR="$(ctx_dir "$1")" claude mcp get "$2" 2>/dev/null) |
-        sed -n 's/^[[:space:]]*Status:[[:space:]]*//p' | head -n 1
+mcp_status_now() { # one server, live, via claude mcp get
+    (cd "$MCP_CWD" && env CLAUDE_CONFIG_DIR="$(ctx_dir "$1")" claude mcp get "$2" 2>/dev/null) \
+        | sed -n 's/^[[:space:]]*Status:[[:space:]]*//p' | head -n 1
 }
 classify_mcp() {
     case "$1" in
-        *Connected*) S=ok; N="connected" ;;
-        *"Needs authentication"*) S=needs-auth; N="needs authentication" ;;
-        *"Pending approval"*) S=needs-auth; N="pending approval (project .mcp.json) — approve in-session" ;;
-        *"Disabled for this project"*) S=disabled; N="disabled for this project — re-enable with claude-sync" ;;
-        *) S=failed; N="not connecting (not an auth problem) — check: claude mcp get '$2'" ;;
+        *Connected*)
+            S=ok
+            N="connected"
+            ;;
+        *"Needs authentication"*)
+            S=needs-auth
+            N="needs authentication"
+            ;;
+        *"Pending approval"*)
+            S=needs-auth
+            N="pending approval (project .mcp.json) — approve in-session"
+            ;;
+        *"Disabled for this project"*)
+            S=disabled
+            N="disabled for this project — re-enable with claude-sync"
+            ;;
+        *)
+            S=failed
+            N="not connecting (not an auth problem) — check: claude mcp get '$2'"
+            ;;
     esac
 }
 # Which claude.ai account a context's connectors follow, for the attach hint.
 connector_account() {
     case "$1" in
-        personal|exxo-personal) echo "the personal account (claude-personal's login)" ;;
+        personal | exxo-personal) echo "the personal account (claude-personal's login)" ;;
         reserve) echo "the reserve account (claude-reserve's login)" ;;
         exxo) echo "the Exxo account (claude-exxo's login)" ;;
         *) echo "the $1 account" ;;
     esac
 }
-check_mcp_ctx() {  # a context whose directory is missing
-    S=skipped; N="$(ctx_dir "$1" | sed "s#^$HOME#~#") does not exist"
+check_mcp_ctx() { # a context whose directory is missing
+    S=skipped
+    N="$(ctx_dir "$1" | sed "s#^$HOME#~#") does not exist"
 }
 check_mcp() {
     local ctx="$1" srv="$2" optional=0 st opts
@@ -490,12 +682,18 @@ check_mcp() {
         st="$(mcp_list "$ctx" | awk -F '\t' -v s="$srv" '$1 == s { print $2; exit }')"
     fi
     if [ -z "$st" ]; then
-        if [ "$optional" = 1 ]; then S=skipped; N="optional, not present in this context"
+        if [ "$optional" = 1 ]; then
+            S=skipped
+            N="optional, not present in this context"
         elif case "$srv" in "claude.ai "*) true ;; *) false ;; esac; then
             # A required connector that is absent is attached at claude.ai, not
             # in Claude Code: no CLI fix, so run mode leaves it to the operator.
-            S=needs-auth; N="attach ${srv#claude.ai } at claude.ai for $(connector_account "$ctx") — claude.ai/customize/connectors"
-        else S=failed; N="not configured in this context — run claude-sync, or add it"; fi
+            S=needs-auth
+            N="attach ${srv#claude.ai } at claude.ai for $(connector_account "$ctx") — claude.ai/customize/connectors"
+        else
+            S=failed
+            N="not configured in this context — run claude-sync, or add it"
+        fi
         return
     fi
     classify_mcp "$st" "$srv"
@@ -517,13 +715,16 @@ add_row docker docker
 [ "$want_personal" = 1 ] && add_row homelab-secret-cache homelab_cache
 # Gaia's cache-only secrets: one row per esc: ref in its config; skipped when squad
 # or its config is absent (a machine without Gaia is not blocked).
-if ! have squad; then add_row gaia-cache gaia_none "" "squad not installed"
-elif [ ! -f "$GAIA_CONFIG" ]; then add_row gaia-cache gaia_none "" "no ~/.config/squad/config.toml"
+if ! have squad; then
+    add_row gaia-cache gaia_none "" "squad not installed"
+elif [ ! -f "$GAIA_CONFIG" ]; then
+    add_row gaia-cache gaia_none "" "no ~/.config/squad/config.toml"
 else
     gaia_refs >"$TMP/gaia-rows"
     if [ -s "$TMP/gaia-rows" ]; then
         while IFS=$'\t' read -r name ref; do add_row "$name" gaia_ref "" "$ref"; done <"$TMP/gaia-rows"
-    else add_row gaia-cache gaia_none "" "no esc: references in the squad config"
+    else
+        add_row gaia-cache gaia_none "" "no esc: references in the squad config"
     fi
 fi
 add_row 1password op
@@ -536,8 +737,13 @@ if [ "$want_exxo" = 1 ]; then
     add_row az az
 fi
 for ctx in $CONTEXTS; do
-    if [ ! -d "$(ctx_dir "$ctx")" ]; then add_row "mcp:$ctx" mcp_ctx "$ctx"; continue; fi
-    { needed_for "$ctx" servers; needed_for "$ctx" optional; } | awk '!seen[$0]++' >"$TMP/srv-$ctx"
+    if [ ! -d "$(ctx_dir "$ctx")" ]; then
+        add_row "mcp:$ctx" mcp_ctx "$ctx"; continue
+    fi
+    {
+        needed_for "$ctx" servers
+        needed_for "$ctx" optional
+    } | awk '!seen[$0]++' >"$TMP/srv-$ctx"
     while IFS= read -r srv; do
         [ -n "$srv" ] && add_row "mcp:$ctx:$srv" mcp "$ctx" "$srv"
     done <"$TMP/srv-$ctx"
@@ -615,6 +821,6 @@ print_ttl
 
 rc=0
 for i in "${!R_ITEM[@]}"; do
-    case "${R_S[$i]}" in needs-auth|disabled|failed) rc=1 ;; esac
+    case "${R_S[$i]}" in needs-auth | disabled | failed) rc=1 ;; esac
 done
 exit "$rc"

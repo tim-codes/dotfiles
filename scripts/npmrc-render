@@ -27,33 +27,39 @@ ref='op://Exxo Engineering/[EXXO] github npm read PAT/credential'
 
 token=""
 if command -v agent-run >/dev/null 2>&1; then
-  token="$(agent-run -- sh -c 'printf %s "${NPM_READ_PAT:-}"' 2>/dev/null || true)"
+    token="$(agent-run -- sh -c 'printf %s "${NPM_READ_PAT:-}"' 2>/dev/null || true)"
 fi
 if [ -z "$token" ]; then
-  if ! command -v op >/dev/null 2>&1; then
-    echo "npmrc-render: neither a cached NPM_READ_PAT (agent-run) nor op is available, skipping" >&2
-    exit 0
-  fi
-  token="$(op read "$ref" 2>/dev/null || true)"
+    if ! command -v op >/dev/null 2>&1; then
+        echo "npmrc-render: neither a cached NPM_READ_PAT (agent-run) nor op is available, skipping" >&2
+        exit 0
+    fi
+    token="$(op read "$ref" 2>/dev/null || true)"
 fi
 # Trim surrounding whitespace.
 token="${token#"${token%%[![:space:]]*}"}"
 token="${token%"${token##*[![:space:]]}"}"
 if [ -z "$token" ]; then
-  echo "npmrc-render: could not read the token from 1Password (signed in? approved?); $target unchanged" >&2
-  exit 1
+    echo "npmrc-render: could not read the token from 1Password (signed in? approved?); $target unchanged" >&2
+    exit 1
 fi
-case "$token" in *[[:space:]]*) echo "npmrc-render: token is malformed; $target unchanged" >&2; exit 1;; esac
+case "$token" in *[[:space:]]*)
+    echo "npmrc-render: token is malformed; $target unchanged" >&2; exit 1
+    ;;
+esac
 
 want="$(printf '@exxo-labs:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n' "$token")"
 
 if [ -f "$target" ] && [ ! -L "$target" ] && [ "$(cat "$target")" = "$want" ]; then
-  chmod 600 "$target"
-  echo "npmrc-render: $target up to date"
-  exit 0
+    chmod 600 "$target"
+    echo "npmrc-render: $target up to date"
+    exit 0
 fi
 
-tmp="$(umask 077; mktemp "$target.XXXXXX")"
+tmp="$(
+    umask 077
+    mktemp "$target.XXXXXX"
+)"
 trap 'rm -f "$tmp"' EXIT
 printf '%s\n' "$want" >"$tmp"
 chmod 600 "$tmp"

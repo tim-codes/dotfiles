@@ -18,7 +18,9 @@ SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KICK="$SRC_REPO/scripts/claude-kickoff"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-FAKE="$(cd "$T" && pwd -P)/home"; BIN="$T/bin"; STARTED="$T/started"
+FAKE="$(cd "$T" && pwd -P)/home"
+BIN="$T/bin"
+STARTED="$T/started"
 CFG="$FAKE/.claude-exxo-personal"
 W="$FAKE/work"
 mkdir -p "$CFG" "$BIN" "$W/trusted" "$W/untrusted" "$W/falsy" "$W/absent"
@@ -54,22 +56,35 @@ EOF2
 sed "s#^cwd: .*#cwd: $W/untrusted#" "$T/k.md" >"$T/k-untrusted.md"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
 
 # kick <args...>: sets rc, out (stdout), err (stderr).
 kick() {
     rm -f "$STARTED"
-    out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" "$KICK" "$@" 2>"$T/err"); rc=$?
+    out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" "$KICK" "$@" 2>"$T/err")
+    rc=$?
     err=$(cat "$T/err")
 }
-yes_if() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
+yes_if() {
+    local d="$1"; shift
+    if "$@"; then ok "$d"; else bad "$d"; fi
+}
 expect() { # expect <desc> <rc> <stdout substring|-> <stderr substring|-> <args...>
     local d="$1" want="$2" so="$3" se="$4"; shift 4
     kick "$@"
-    if [ "$rc" -ne "$want" ]; then bad "$d: exit $rc, wanted $want (out: $out; err: $err)"; return; fi
-    if [ "$so" != - ] && ! printf '%s\n' "$out" | grep -qF -- "$so"; then bad "$d: stdout lacks '$so': $out"; return; fi
-    if [ "$se" != - ] && ! printf '%s\n' "$err" | grep -qF -- "$se"; then bad "$d: stderr lacks '$se': $err"; return; fi
+    if [ "$rc" -ne "$want" ]; then
+        bad "$d: exit $rc, wanted $want (out: $out; err: $err)"; return
+    fi
+    if [ "$so" != - ] && ! printf '%s\n' "$out" | grep -qF -- "$so"; then
+        bad "$d: stdout lacks '$so': $out"; return
+    fi
+    if [ "$se" != - ] && ! printf '%s\n' "$err" | grep -qF -- "$se"; then
+        bad "$d: stderr lacks '$se': $err"; return
+    fi
     ok "$d (exit $want)"
 }
 
@@ -114,7 +129,8 @@ expect "launch: --no-trust-check skips it" 0 - - "$T/k-untrusted.md" --no-trust-
 yes_if "launch: --no-trust-check ran the stub" test -e "$STARTED"
 expect "launch: --no-trust-check beats --trust" 0 "trust:" - "$T/k-untrusted.md" --no-trust-check --trust --dry-run
 rm -f "$STARTED"
-out=$(CLAUDE_KICKOFF_NO_TRUST_CHECK=1 HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" "$KICK" "$T/k-untrusted.md" 2>&1); rc=$?
+out=$(CLAUDE_KICKOFF_NO_TRUST_CHECK=1 HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" "$KICK" "$T/k-untrusted.md" 2>&1)
+rc=$?
 yes_if "launch: CLAUDE_KICKOFF_NO_TRUST_CHECK=1 skips it (exit $rc)" test "$rc" -eq 0 -a -e "$STARTED"
 expect "launch: --no-trust and no trust file is exit 2" 2 - "missing or unreadable" "$T/k.md" --account exxo-openrouter "${NT[@]}"
 
@@ -193,7 +209,8 @@ yes_if "seed: projects map created, other key kept" test "$(jq -c . "$CFG/.claud
 # a symlinked cwd records the real path
 rm -f "$CFG"/.claude.json.bak-*
 rm -f "$CFG/.claude.json"
-mkdir -p "$W/linktarget"; ln -sfn "$W/linktarget" "$W/link2"
+mkdir -p "$W/linktarget"
+ln -sfn "$W/linktarget" "$W/link2"
 sed "s#^cwd: .*#cwd: $W/link2#" "$T/k.md" >"$T/k-link2.md"
 expect "seed: missing file is created, the real path recorded" 0 "trust: recorded $W/linktarget in exxo-personal" - "$T/k-link2.md"
 yes_if "seed: created file is minimal" test "$(jq -c . "$CFG/.claude.json")" = "{\"projects\":{\"$W/linktarget\":{\"hasTrustDialogAccepted\":true}}}"
@@ -228,7 +245,8 @@ yes_if "seed: --no-trust wrote nothing" test "$(cat "$CFG/.claude.json")" = "$(c
 expect "seed: --no-trust-check records nothing" 0 "trust: skipped" - "$T/k-untrusted.md" --dry-run --no-trust-check
 yes_if "seed: ... the file is untouched" test "$(cat "$CFG/.claude.json")" = "$(cat "$T/orig.json")"
 rm -f "$STARTED"
-out=$(CLAUDE_KICKOFF_NO_TRUST_CHECK=1 HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" "$KICK" "$T/k-untrusted.md" 2>&1); rc=$?
+out=$(CLAUDE_KICKOFF_NO_TRUST_CHECK=1 HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" "$KICK" "$T/k-untrusted.md" 2>&1)
+rc=$?
 yes_if "seed: the env skip records nothing either" test "$rc" -eq 0 -a -e "$STARTED" -a "$(cat "$CFG/.claude.json")" = "$(cat "$T/orig.json")"
 
 exit "$fail"
