@@ -1,7 +1,7 @@
 #!/bin/bash
 # Exercise src/bin/testlock with a temp lock dir and a stubbed `sysctl` on PATH — never the
 # real lock or the real load average. Covers serialisation, stale-lock reclaim, the load
-# ceiling, exit-code pass-through and the timeout kill.
+# ceiling, the two default slots, exit-code pass-through and the timeout kill.
 # Usage: bash tests/testlock.sh
 set -uo pipefail
 
@@ -11,6 +11,8 @@ T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 BIN="$T/bin"; mkdir -p "$BIN"
 export TESTLOCK_DIR="$T/lock.d" TESTLOCK_POLL_S=1 TESTLOCK_LOAD_POLL_S=1 TESTLOCK_LABEL=t
+# One slot for the serialising cases; the slot cases below set their own.
+export TESTLOCK_SLOTS=1
 export LOADFILE="$T/load"; echo 0 > "$LOADFILE"
 
 fail=0
@@ -78,5 +80,30 @@ fi
 
 # 7. no command: usage error
 "$TL" 2>/dev/null; check "no command is a usage error" test "$?" = 64
+
+# 8. two slots (the default): two run together, a third waits for one of them
+ev="$T/events2"; : > "$ev"
+job='echo "start $1" >>'"$ev"'; sleep 3; echo "end $1" >>'"$ev"
+( unset TESTLOCK_SLOTS; "$TL" bash -c "$job" _ A 2>/dev/null ) &
+( unset TESTLOCK_SLOTS; "$TL" bash -c "$job" _ B 2>/dev/null ) &
+sleep 1
+( unset TESTLOCK_SLOTS; "$TL" bash -c "$job" _ C 2>/dev/null ) &
+sleep 1
+check "two run together by default and a third waits" test "$(grep -c '^start' "$ev")" = 2 -a "$(grep -c '^end' "$ev")" = 0
+check "status counts both slots" bash -c "'$TL' --status >/dev/null; TESTLOCK_SLOTS=2 '$TL' --status | grep -q '2 of 2 slots'"
+wait
+check "the third runs once a slot is free" test "$(grep -n '^start C' "$ev" | cut -d: -f1)" -gt "$(grep -n '^end' "$ev" | head -1 | cut -d: -f1)"
+check "both slots released" test ! -e "$TESTLOCK_DIR" -a ! -e "$TESTLOCK_DIR.2"
+
+# 9. a stale second slot is reclaimed while the first is held
+mkdir -p "$TESTLOCK_DIR" "$TESTLOCK_DIR.2"
+echo "$$ live $(date -u +%FT%TZ) x" >"$TESTLOCK_DIR/owner"; echo "$dead old $(date -u +%FT%TZ) x" >"$TESTLOCK_DIR.2/owner"
+out=$(TESTLOCK_SLOTS=2 "$TL" echo second 2>&1)
+check "stale second slot reclaimed" bash -c "printf '%s' \"\$1\" | grep -q '^second$'" _ "$out"
+check "the live first slot is untouched" grep -q live "$TESTLOCK_DIR/owner"
+rm -rf "$TESTLOCK_DIR"
+
+# 10. a bad slot count is refused
+TESTLOCK_SLOTS=0 "$TL" true 2>/dev/null; check "TESTLOCK_SLOTS=0 is refused" test "$?" = 64
 
 exit "$fail"

@@ -84,9 +84,13 @@ what must be restarted (below).
 
 - **Background tasks and watches** of the moved session stop when it exits.
   The resumed session restarts its bounded watches.
-- **Messages between sessions** may not cross contexts, and the resumed
-  session has a new name. Before the move, give every session a file inbox
-  and a report file under `~/scratch/claude/<topic>/`, and nudge by tmux.
+- **Message addresses.** The resumed session has a new name and a new socket,
+  `uds:/tmp/cc-socks/<claude pid>.sock`. Names resolve only within a context;
+  socket addresses work across contexts (tested both ways, 1 Jan 2027). After
+  the move, send the new address to every agent it works with: by
+  `SendMessage` to their socket, or typed into their tmux pane. Ask each for
+  a one-line reply to prove the route. Keep a file inbox and a report file
+  under `~/scratch/claude/<topic>/` as the fallback.
 - **The task list** may not move. Have the session write its open work to its
   report file first.
 - **Account-bound connectors** (claude.ai docs, Linear, Notion, Figma sign-ins)
