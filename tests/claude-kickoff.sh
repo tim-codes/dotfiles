@@ -10,10 +10,12 @@ SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KICK="$SRC_REPO/scripts/claude-kickoff"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-FAKE="$T/home"; BIN="$T/bin"; REC="$T/rec"
+FAKE="$T/home"
+BIN="$T/bin"
+REC="$T/rec"
 mkdir -p "$FAKE/.claude-exxo" "$FAKE/.claude-exxo-openrouter" "$FAKE/.claude-exxo-personal" "$FAKE/.claude-personal" "$FAKE/.claude-reserve" \
-         "$FAKE/work/proj/.git" "$FAKE/work/other" "$FAKE/dev/grp/named/.git" "$FAKE/dev/one/dup/.git" \
-         "$FAKE/dev/two/dup/.git" "$FAKE/dev/shallow/.git" "$FAKE/dev/x/shallow/.git" "$FAKE/.claude-lab" "$BIN"
+    "$FAKE/work/proj/.git" "$FAKE/work/other" "$FAKE/dev/grp/named/.git" "$FAKE/dev/one/dup/.git" \
+    "$FAKE/dev/two/dup/.git" "$FAKE/dev/shallow/.git" "$FAKE/dev/x/shallow/.git" "$FAKE/.claude-lab" "$BIN"
 # The launcher parses its contexts file with yq (v4); put the real one on the stub PATH.
 YQ_REAL="$(command -v yq || true)"
 [ -n "$YQ_REAL" ] && ln -s "$YQ_REAL" "$BIN/yq"
@@ -54,12 +56,21 @@ printf '#!/bin/bash\necho "{}"\n' >"$BIN/squad"
 chmod +x "$BIN/squad"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@"; then ok "$d"; else bad "$d"; fi
+}
 
 # kick <args...>: run in the fake home with the stub first on PATH; sets rc, out.
-kick() { out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" "$KICK" "$@" 2>&1); rc=$?; }
+kick() {
+    out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" "$KICK" "$@" 2>&1)
+    rc=$?
+}
 has() { printf '%s\n' "$out" | grep -qF -- "$1"; }
 expect_rc() { # expect_rc <desc> <rc> <args...>
     local d="$1" want="$2"; shift 2
@@ -235,10 +246,12 @@ env = {}
 preconditions = []
 EOF
 }
-LAB="$T/contexts-lab.toml"; mkctx "$LAB" '[]'
+LAB="$T/contexts-lab.toml"
+mkctx "$LAB" '[]'
 kick_with() { # kick_with <contexts file> <args...>
     local f="$1"; shift
-    out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" CLAUDE_KICKOFF_CONTEXTS="$f" "$KICK" "$@" 2>&1); rc=$?
+    out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" CLAUDE_KICKOFF_CONTEXTS="$f" "$KICK" "$@" 2>&1)
+    rc=$?
 }
 kick_with "$LAB" "$T/fixture.md" --account lab --dry-run
 check "a context only in the file is accepted (exit 0)" [ "$rc" -eq 0 ]
@@ -363,11 +376,15 @@ for c in exxo exxo-personal personal reserve exxo-openrouter; do
     check "$c launch exports the TTL" grep -qx "TTL=43200" "$REC"
 done
 # a yq that is not v4 is refused
-mkdir -p "$T/pybin"; printf '#!/bin/sh\necho "yq 3.4.1"\n' >"$T/pybin/yq"; chmod +x "$T/pybin/yq"
-out=$(HOME="$FAKE" PATH="$T/pybin:/usr/bin:/bin" "$KICK" "$T/fixture.md" --dry-run 2>&1); rc=$?
+mkdir -p "$T/pybin"
+printf '#!/bin/sh\necho "yq 3.4.1"\n' >"$T/pybin/yq"
+chmod +x "$T/pybin/yq"
+out=$(HOME="$FAKE" PATH="$T/pybin:/usr/bin:/bin" "$KICK" "$T/fixture.md" --dry-run 2>&1)
+rc=$?
 check "a non-v4 yq is exit 7" [ "$rc" -eq 7 ]
 # yq missing
-out=$(HOME="$FAKE" PATH="/usr/bin:/bin" "$KICK" "$T/fixture.md" --dry-run 2>&1); rc=$?
+out=$(HOME="$FAKE" PATH="/usr/bin:/bin" "$KICK" "$T/fixture.md" --dry-run 2>&1)
+rc=$?
 check "yq missing is exit 7" [ "$rc" -eq 7 ]
 has "yq is not on PATH" && ok "  and says so" || bad "  message: $out"
 
@@ -378,7 +395,8 @@ cat >"$BIN/claude" <<'EOF'
 EOF
 for c in exxo exxo-openrouter; do
     HOME="$FAKE" PATH="$BIN:/usr/bin:/bin" REC="$REC" ANTHROPIC_BASE_URL=x ANTHROPIC_API_KEY=x CLAUDE_CODE_SUBAGENT_MODEL=x "$KICK" "$T/fixture.md" --account "$c" >/dev/null 2>&1
-    if [ "$c" = exxo ]; then check "exxo launch drops the OpenRouter env" bash -c '! grep -q "ANTHROPIC_\|SUBAGENT" "$1"' _ "$REC"
+    if [ "$c" = exxo ]; then
+        check "exxo launch drops the OpenRouter env" bash -c '! grep -q "ANTHROPIC_\|SUBAGENT" "$1"' _ "$REC"
     else check "exxo-openrouter launch keeps its env" bash -c 'grep -q "ANTHROPIC_BASE_URL" "$1"' _ "$REC"; fi
 done
 
@@ -412,7 +430,8 @@ check "exxo-openrouter launch drops the per-session variables too" bash -c 'grep
 kick "$T/fixture.md" --dry-run
 check "dry-run reports how many per-session variables it will unset" has "unset_session_env: $(grep -vc "^[[:space:]]*\(#\|$\)" "$CLAUDE_SESSION_ENV_LIST") variables from $CLAUDE_SESSION_ENV_LIST"
 # the list is required: no list, no launch
-out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin" REC="$REC" CLAUDE_SESSION_ENV_LIST="$T/absent.list" "$KICK" "$T/fixture.md" --dry-run 2>&1); rc=$?
+out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin" REC="$REC" CLAUDE_SESSION_ENV_LIST="$T/absent.list" "$KICK" "$T/fixture.md" --dry-run 2>&1)
+rc=$?
 check "a missing session-env list is exit 6 and names the file" bash -c '[ "$1" -eq 6 ] && printf "%s" "$2" | grep -q absent.list' _ "$rc" "$out"
 
 # --- resume: resume_group, explicit cwd and the relaunch note ---
@@ -471,7 +490,7 @@ FISH_CTX="$SRC_REPO/src/.config/fish/functions/__claude_ctx.fish"
 want_ctx() { yq -p toml -oy '.context[].name' "$REPO_CONTEXTS" | sort; }
 want_dirs() { yq -p toml -oy '.context[] | .name + " " + .config_dir' "$REPO_CONTEXTS" | sort; }
 fish_dirs() { grep -m1 'set -l ctx_dirs' "$FISH_CTX" | grep -o '\.claude-[a-z-]*' | sed 's/^\.claude-//' | sort; }
-fish_funcs() { grep -o '^function claude-[a-z-]* ' "$FISH" | sed 's/^function claude-//; s/ $//' | grep -v -E '^(default|gaia|.*-gaia)$' | sort; }  # *-gaia are token-injecting launchers, not contexts
+fish_funcs() { grep -o '^function claude-[a-z-]* ' "$FISH" | sed 's/^function claude-//; s/ $//' | grep -v -E '^(default|gaia|.*-gaia)$' | sort; } # *-gaia are token-injecting launchers, not contexts
 check "drift guard: every context's config_dir is ~/.claude-<name>" [ "$(want_dirs)" = "$(want_ctx | sed 's|.*|& ~/.claude-&|')" ]
 check "drift guard: CONTEXTS is non-empty" [ -n "$(want_ctx)" ]
 check "drift guard: CONTEXTS equals the ctx_dirs in __claude_ctx" [ "$(want_ctx)" = "$(fish_dirs)" ]
@@ -483,8 +502,10 @@ check "drift guard: OPENROUTER_ENV equals the scrub list in __claude_ctx" [ "$(w
 
 rm -rf "$FAKE/.claude-personal"
 expect_rc "missing config dir" 6 "$T/yaml.md" --dry-run
-mkdir -p "$T/yqbin"; ln -s "$YQ_REAL" "$T/yqbin/yq"
-HOME="$FAKE" PATH="$T/yqbin:/usr/bin:/bin" "$KICK" "$T/fixture.md" --dry-run >/dev/null 2>&1; rc=$?
+mkdir -p "$T/yqbin"
+ln -s "$YQ_REAL" "$T/yqbin/yq"
+HOME="$FAKE" PATH="$T/yqbin:/usr/bin:/bin" "$KICK" "$T/fixture.md" --dry-run >/dev/null 2>&1
+rc=$?
 check "claude not on PATH (exit 7)" [ "$rc" -eq 7 ]
 
 # --- tmux pane marker: stub tmux records argv; nothing touches a real server ---
@@ -495,11 +516,17 @@ EOF
 chmod +x "$BIN/tmux"
 export TMUX_REC="$T/tmux-rec"
 tkick() { # tkick <pane, or empty for none> <args...>: kick with TMUX_PANE set or unset
-    local pane="$1"; shift; : >"$TMUX_REC"
+    local pane="$1"; shift
+    : >"$TMUX_REC"
     if [ -n "$pane" ]; then
-        out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" TMUX_PANE="$pane" "$KICK" "$@" 2>&1); rc=$?
+        out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" TMUX_PANE="$pane" "$KICK" "$@" 2>&1)
+        rc=$?
     else
-        out=$(unset TMUX_PANE; HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" "$KICK" "$@" 2>&1); rc=$?
+        out=$(
+            unset TMUX_PANE
+            HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" "$KICK" "$@" 2>&1
+        )
+        rc=$?
     fi
 }
 trec_has() { grep -qxF -- "$1" "$TMUX_REC"; }

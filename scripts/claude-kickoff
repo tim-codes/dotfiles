@@ -212,35 +212,60 @@ prompt="" account="" resume="" resume_cwd="" dry=0 check_trust="" trust_check=1 
 [ "${CLAUDE_KICKOFF_NO_TRUST_CHECK:-}" = 1 ] && trust_check=0
 while [ $# -gt 0 ]; do
     case "$1" in
-        -h|--help) usage; exit 0 ;;
+        -h | --help)
+            usage; exit 0
+            ;;
         --account)
             [ $# -ge 2 ] || die 2 "--account needs a value (a context name from contexts.toml, e.g. exxo, exxo-personal, personal or reserve)"
-            account="$2"; shift 2 ;;
-        --account=*) account="${1#--account=}"; shift ;;
+            account="$2"; shift 2
+            ;;
+        --account=*)
+            account="${1#--account=}"; shift
+            ;;
         --resume)
             [ $# -ge 2 ] || die 2 "--resume needs a session id"
-            resume="$2"; shift 2 ;;
-        --resume=*) resume="${1#--resume=}"; shift ;;
+            resume="$2"; shift 2
+            ;;
+        --resume=*)
+            resume="${1#--resume=}"; shift
+            ;;
         --cwd)
             [ $# -ge 2 ] || die 2 "--cwd needs a directory"
-            resume_cwd="$2"; shift 2 ;;
-        --cwd=*) resume_cwd="${1#--cwd=}"; shift ;;
-        --dry-run) dry=1; shift ;;
-        --no-trust-check) trust_check=0; shift ;;
-        --trust) trust_mode=record; shift ;;
-        --no-trust) trust_mode=refuse; shift ;;
+            resume_cwd="$2"; shift 2
+            ;;
+        --cwd=*)
+            resume_cwd="${1#--cwd=}"; shift
+            ;;
+        --dry-run)
+            dry=1; shift
+            ;;
+        --no-trust-check)
+            trust_check=0; shift
+            ;;
+        --trust)
+            trust_mode=record; shift
+            ;;
+        --no-trust)
+            trust_mode=refuse; shift
+            ;;
         --check-trust)
             [ $# -ge 2 ] || die 2 "--check-trust needs a directory"
-            check_trust="$2"; shift 2 ;;
-        --check-trust=*) check_trust="${1#--check-trust=}"; shift ;;
+            check_trust="$2"; shift 2
+            ;;
+        --check-trust=*)
+            check_trust="${1#--check-trust=}"; shift
+            ;;
         -*) die 2 "unknown option: $1 (see --help)" ;;
         *)
             [ -z "$prompt" ] || die 2 "only one prompt file is accepted (got '$prompt' and '$1')"
-            prompt="$1"; shift ;;
+            prompt="$1"; shift
+            ;;
     esac
 done
 
-[ -n "$prompt" ] || [ -n "$check_trust" ] || { usage >&2; exit 2; }
+[ -n "$prompt" ] || [ -n "$check_trust" ] || {
+    usage >&2; exit 2
+}
 [ -z "$check_trust" ] || [ -z "$prompt" ] || die 2 "--check-trust takes no prompt file (got '$prompt')"
 [ -z "$check_trust" ] || [ -n "$account" ] || die 2 "--check-trust needs --account (the context whose trust file to read)"
 
@@ -274,11 +299,17 @@ trust_probe() {
     dir=$(cd "$dir" 2>/dev/null && pwd -P || printf '%s' "$dir")
     TRUST_DIR="$dir" TRUST_FILE="$cdir/.claude.json"
     [ -e "$TRUST_FILE" ] || return 4
-    [ -r "$TRUST_FILE" ] || { printf 'claude-kickoff: trust file %s is missing or unreadable (context %s)\n' "$TRUST_FILE" "$c" >&2; return 2; }
+    [ -r "$TRUST_FILE" ] || {
+        printf 'claude-kickoff: trust file %s is missing or unreadable (context %s)\n' "$TRUST_FILE" "$c" >&2; return 2
+    }
     jq -e 'type == "object"' "$TRUST_FILE" >/dev/null 2>&1 \
-        || { printf 'claude-kickoff: trust file %s is not a valid JSON object (context %s)\n' "$TRUST_FILE" "$c" >&2; return 2; }
+        || {
+            printf 'claude-kickoff: trust file %s is not a valid JSON object (context %s)\n' "$TRUST_FILE" "$c" >&2; return 2
+        }
     jq -e --arg p "$dir" '((.projects // {}) | type == "object") and (((.projects // {})[$p] // {}) | type == "object")' "$TRUST_FILE" >/dev/null 2>&1 \
-        || { printf 'claude-kickoff: trust file %s is not a valid JSON object: its projects map or the entry for %s is not an object (context %s)\n' "$TRUST_FILE" "$dir" "$c" >&2; return 2; }
+        || {
+            printf 'claude-kickoff: trust file %s is not a valid JSON object: its projects map or the entry for %s is not an object (context %s)\n' "$TRUST_FILE" "$dir" "$c" >&2; return 2
+        }
     [ "$(jq -r --arg p "$dir" '.projects // {} | .[$p].hasTrustDialogAccepted // false' "$TRUST_FILE" 2>/dev/null)" = true ] && return 0
     return 3
 }
@@ -288,15 +319,22 @@ trust_probe() {
 # when <config dir>/.claude.json is missing or unusable (see trust_probe).
 trust_check_dir() {
     local c="$1" rc
-    trust_probe "$@"; rc=$?
+    trust_probe "$@"
+    rc=$?
     case "$rc" in
-        0) printf 'trust: ok %s in %s\n' "$TRUST_DIR" "$c"; return 0 ;;
-        3) {
-               printf 'trust: missing %s in %s\n' "$TRUST_DIR" "$c"
-               printf 'open the folder once in %s and accept the trust dialog, or start the member attended\n' "$c"
-           } >&2
-           return 3 ;;
-        4) printf 'claude-kickoff: trust file %s is missing or unreadable (context %s)\n' "$TRUST_FILE" "$c" >&2; return 2 ;;
+        0)
+            printf 'trust: ok %s in %s\n' "$TRUST_DIR" "$c"; return 0
+            ;;
+        3)
+            {
+                printf 'trust: missing %s in %s\n' "$TRUST_DIR" "$c"
+                printf 'open the folder once in %s and accept the trust dialog, or start the member attended\n' "$c"
+            } >&2
+            return 3
+            ;;
+        4)
+            printf 'claude-kickoff: trust file %s is missing or unreadable (context %s)\n' "$TRUST_FILE" "$c" >&2; return 2
+            ;;
         *) return "$rc" ;;
     esac
 }
@@ -311,23 +349,37 @@ trust_record() {
     tfile="$cdir/.claude.json"
     dir=$(cd "$3" 2>/dev/null && pwd -P || printf '%s' "$3")
     tmp=$(mktemp "$cdir/.claude.json.tmp.XXXXXX") \
-        || { printf 'claude-kickoff: cannot write a temp file in %s (context %s)\n' "$cdir" "$c" >&2; return 2; }
+        || {
+            printf 'claude-kickoff: cannot write a temp file in %s (context %s)\n' "$cdir" "$c" >&2; return 2
+        }
     if [ -e "$tfile" ]; then
         cp -p "$tfile" "$tmp" 2>/dev/null || true
         jq --arg p "$dir" '.projects = ((.projects // {}) | .[$p] = ((.[$p] // {}) + {hasTrustDialogAccepted: true}))' "$tfile" >"$tmp" 2>/dev/null
     else
         jq -n --arg p "$dir" '{projects: {($p): {hasTrustDialogAccepted: true}}}' >"$tmp" 2>/dev/null
-    fi || { rm -f "$tmp"; printf 'claude-kickoff: cannot update %s (context %s)\n' "$tfile" "$c" >&2; return 2; }
+    fi || {
+        rm -f "$tmp"
+        printf 'claude-kickoff: cannot update %s (context %s)\n' "$tfile" "$c" >&2; return 2
+    }
     jq -e --arg p "$dir" '.projects[$p].hasTrustDialogAccepted == true' "$tmp" >/dev/null 2>&1 \
-        || { rm -f "$tmp"; printf 'claude-kickoff: cannot update %s (context %s)\n' "$tfile" "$c" >&2; return 2; }
+        || {
+            rm -f "$tmp"
+            printf 'claude-kickoff: cannot update %s (context %s)\n' "$tfile" "$c" >&2; return 2
+        }
     if [ -e "$tfile" ]; then
         bak="$tfile.bak-$(date +%Y%m%dT%H%M%S)"
         [ ! -e "$bak" ] || bak="$bak.$$"
         cp -p "$tfile" "$bak" 2>/dev/null \
-            || { rm -f "$tmp"; printf 'claude-kickoff: cannot back up %s (context %s)\n' "$tfile" "$c" >&2; return 2; }
+            || {
+                rm -f "$tmp"
+                printf 'claude-kickoff: cannot back up %s (context %s)\n' "$tfile" "$c" >&2; return 2
+            }
     fi
     mv -f "$tmp" "$tfile" 2>/dev/null \
-        || { rm -f "$tmp"; printf 'claude-kickoff: cannot replace %s (context %s)\n' "$tfile" "$c" >&2; return 2; }
+        || {
+            rm -f "$tmp"
+            printf 'claude-kickoff: cannot replace %s (context %s)\n' "$tfile" "$c" >&2; return 2
+        }
     printf 'trust: recorded %s in %s\n' "$dir" "$c"
 }
 if [ -n "$check_trust" ]; then
@@ -421,7 +473,7 @@ case " $ROLES " in *" $role "*) ;; *) die 5 "unknown role '$role' (expected one 
 if [ -z "$lifetime" ]; then
     if [ "$role" = client ]; then lifetime=task; else lifetime=run; fi
 fi
-case "$lifetime" in run|task) ;; *) die 5 "unknown lifetime '$lifetime' (expected run or task)" ;; esac
+case "$lifetime" in run | task) ;; *) die 5 "unknown lifetime '$lifetime' (expected run or task)" ;; esac
 if [ -n "$session_agent" ]; then
     case "$session_agent" in
         [A-Za-z0-9]*) ;;
@@ -453,7 +505,8 @@ for need in $(printf '%s\n' "$needs_raw" | tr ',[:upper:]' ' [:lower:]'); do
             case " $ctx_provides " in
                 *" $need "*) ;;
                 *) die 9 "needs '$need' but context $ctx does not provide it" ;;
-            esac ;;
+            esac
+            ;;
         *) printf 'claude-kickoff: warning: unknown need %s ignored\n' "'$need'" >&2 ;;
     esac
 done
@@ -462,28 +515,33 @@ config_dir=$(expand_home "$(ctx_get "$ctx" .config_dir)")
 
 # --- cwd ---------------------------------------------------------------------
 case "$cwd_raw" in
-    "~")   cwd="$HOME" ;;
+    "~") cwd="$HOME" ;;
     "~/"*) cwd="$HOME/${cwd_raw#"~/"}" ;;
-    /*)    cwd="$cwd_raw" ;;
-    */*)   die 5 "cwd '$cwd_raw' is neither absolute, ~-relative nor a bare checkout name" ;;
+    /*) cwd="$cwd_raw" ;;
+    */*) die 5 "cwd '$cwd_raw' is neither absolute, ~-relative nor a bare checkout name" ;;
     *)
         # A bare name: the one git checkout of that name under ~/dev (depth <= 3).
         matches=()
         while IFS= read -r m; do
             [ -n "$m" ] && [ -e "$m/.git" ] && matches+=("$m")
         done < <(find "$HOME/dev" -maxdepth 3 \( -name node_modules -o -name .git \) -prune -o \
-                      -type d -name "$cwd_raw" -print 2>/dev/null)
+            -type d -name "$cwd_raw" -print 2>/dev/null)
         [ "${#matches[@]}" -ge 1 ] || die 5 "cwd '$cwd_raw' matches no git checkout under ~/dev"
         # The shallowest checkout wins (a stale clone deeper down must not shadow
         # ~/dev/<name>); two at the same depth are ambiguous.
         best="" nbest=0 bestdepth=99
         for m in "${matches[@]}"; do
-            d="${m//[^\/]/}"; d=${#d}
-            if [ "$d" -lt "$bestdepth" ]; then best="$m"; bestdepth="$d"; nbest=1
+            d="${m//[^\/]/}"
+            d=${#d}
+            if [ "$d" -lt "$bestdepth" ]; then
+                best="$m"
+                bestdepth="$d"
+                nbest=1
             elif [ "$d" -eq "$bestdepth" ]; then nbest=$((nbest + 1)); fi
         done
         [ "$nbest" -eq 1 ] || die 5 "cwd '$cwd_raw' is ambiguous under ~/dev: ${matches[*]}"
-        cwd="$best" ;;
+        cwd="$best"
+        ;;
 esac
 [ -d "$cwd" ] || die 5 "cwd '$cwd' is not a directory"
 cwd=$(cd "$cwd" && pwd -P) || die 5 "cannot enter cwd '$cwd'"
@@ -535,10 +593,11 @@ lane_tier="$tier_raw"
 if [ -z "$lane_tier" ]; then
     if [ -n "$(fm_get role)" ] || [ "$planner_body" -eq 1 ]; then lane_tier=builder; else lane_tier=attended; fi
 fi
-case "$lane_tier" in builder|attended) ;; *) die 5 "unknown tier '$lane_tier' (expected builder or attended)" ;; esac
+case "$lane_tier" in builder | attended) ;; *) die 5 "unknown tier '$lane_tier' (expected builder or attended)" ;; esac
 role_fragment=none role_args=() roles_dir=""
 if [ "$lane_tier" = builder ]; then
-    if [ "$planner_body" -eq 1 ]; then kind=planner
+    if [ "$planner_body" -eq 1 ]; then
+        kind=planner
     else
         case "$role" in client) kind=member ;; orchestrator) kind=operator ;; infra) kind=infra ;; esac
     fi
@@ -551,7 +610,10 @@ if [ "$lane_tier" = builder ]; then
     command -v squad >/dev/null 2>&1 || die 6 "squad is not on PATH: a builder lane needs 'squad roles render' (the role fragment fails closed)"
     render_args=(roles render --kind "$kind" --roles-dir "$roles_dir")
     overlay=""
-    if [ "$(ctx_get "$ctx" '.openrouter // false')" = true ]; then overlay=openrouter; render_args+=(--overlay openrouter); fi
+    if [ "$(ctx_get "$ctx" '.openrouter // false')" = true ]; then
+        overlay=openrouter
+        render_args+=(--overlay openrouter)
+    fi
     render_args+=(--interactive)
     role_json=$(squad "${render_args[@]}") || die 6 "squad roles render failed for kind $kind (the role fragment fails closed)"
     printf '%s' "$role_json" | jq -e 'type == "object"' >/dev/null 2>&1 || die 6 "squad roles render printed no JSON object for kind $kind"
@@ -579,10 +641,14 @@ fi
 trust_line="skipped" trust_pending=0
 if [ "$trust_check" -eq 1 ]; then
     if [ "$trust_mode" = record ]; then
-        trust_probe "$ctx" "$config_dir" "$cwd"; rc=$?
+        trust_probe "$ctx" "$config_dir" "$cwd"
+        rc=$?
         case "$rc" in
             0) trust_line="ok $TRUST_DIR in $ctx" ;;
-            3|4) trust_line="would-record $TRUST_DIR in $ctx"; trust_pending=1 ;;
+            3 | 4)
+                trust_line="would-record $TRUST_DIR in $ctx"
+                trust_pending=1
+                ;;
             *) exit "$rc" ;;
         esac
     else
@@ -610,7 +676,7 @@ done <<<"$ctx_env"
 [ -r "$SESSION_ENV_FILE" ] || die 6 "cannot read the session env list $SESSION_ENV_FILE (stow src/.config/claude-kickoff)"
 session_env=""
 while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in ''|'#'*) ;; *) session_env="$session_env${session_env:+ }$line" ;; esac
+    case "$line" in '' | '#'*) ;; *) session_env="$session_env${session_env:+ }$line" ;; esac
 done <"$SESSION_ENV_FILE"
 [ -n "$session_env" ] || die 6 "the session env list $SESSION_ENV_FILE names no variables"
 
@@ -623,31 +689,34 @@ agent=$(ctx_get "$ctx" '.agent // "claude"')
 marker_model="$model"
 tier="${model%\[1m\]}"
 case "$tier" in
-    opus|sonnet|haiku|fable)
+    opus | sonnet | haiku | fable)
         resolved=$(jq -r --arg k "ANTHROPIC_DEFAULT_$(printf '%s' "$tier" | tr '[:lower:]' '[:upper:]')_MODEL" \
             '.env[$k] // empty' "$config_dir/settings.json" 2>/dev/null) || resolved=""
-        [ -z "$resolved" ] || marker_model="$resolved" ;;
+        [ -z "$resolved" ] || marker_model="$resolved"
+        ;;
 esac
 mark_pane() { # mark_pane [--dry-run]: never fails, never blocks the launch
     [ -n "${TMUX_PANE:-}" ] || return 0
     if [ "${1:-}" = "--dry-run" ]; then
         printf 'tmux set-option -p -t %s @agent %s\n' "$TMUX_PANE" "$agent"
-        if [ -n "$marker_model" ]; then printf 'tmux set-option -p -t %s @agent_model %s\n' "$TMUX_PANE" "$marker_model"
+        if [ -n "$marker_model" ]; then
+            printf 'tmux set-option -p -t %s @agent_model %s\n' "$TMUX_PANE" "$marker_model"
         else printf 'tmux set-option -pu -t %s @agent_model\n' "$TMUX_PANE"; fi
         return 0
     fi
     tmux set-option -p -t "$TMUX_PANE" @agent "$agent" 2>/dev/null || true
-    if [ -n "$marker_model" ]; then tmux set-option -p -t "$TMUX_PANE" @agent_model "$marker_model" 2>/dev/null || true
+    if [ -n "$marker_model" ]; then
+        tmux set-option -p -t "$TMUX_PANE" @agent_model "$marker_model" 2>/dev/null || true
     else tmux set-option -pu -t "$TMUX_PANE" @agent_model 2>/dev/null || true; fi
 }
 
 if [ "$dry" -eq 1 ]; then
-    printf 'mode: %s\n'       "$mode"
-    printf 'context: %s\n'    "$ctx"
+    printf 'mode: %s\n' "$mode"
+    printf 'context: %s\n' "$ctx"
     printf 'config_dir: %s\n' "$config_dir"
-    printf 'cwd: %s\n'        "$cwd"
-    printf 'model: %s\n'      "${model:-none (agent default)}"
-    printf 'effort: %s\n'     "$effort"
+    printf 'cwd: %s\n' "$cwd"
+    printf 'model: %s\n' "${model:-none (agent default)}"
+    printf 'effort: %s\n' "$effort"
     if [ "$mode" = resume ]; then
         printf 'resume: %s\n' "$resume"
         printf 'session_id: %s\n' "$resume"
@@ -656,24 +725,24 @@ if [ "$dry" -eq 1 ]; then
     else
         printf 'body_bytes: %s\n' "$(printf '%s' "$body" | wc -c | tr -d ' ')"
     fi
-    printf 'claude: %s\n'     "$claude_bin"
+    printf 'claude: %s\n' "$claude_bin"
     printf 'secret_cache_ttl_seconds: %s\n' "${EXXO_SECRET_CACHE_TTL_SECONDS:-unset}"
-    printf 'harness: %s\n'       "$harness"
-    printf 'account: %s\n'       "$ctx_account"
-    printf 'role: %s\n'          "$role"
-    printf 'lifetime: %s\n'      "$lifetime"
-    printf 'needs: %s\n'         "${needs_raw:-none}"
-    printf 'capabilities: %s\n'  "${capabilities_raw:-none}"
+    printf 'harness: %s\n' "$harness"
+    printf 'account: %s\n' "$ctx_account"
+    printf 'role: %s\n' "$role"
+    printf 'lifetime: %s\n' "$lifetime"
+    printf 'needs: %s\n' "${needs_raw:-none}"
+    printf 'capabilities: %s\n' "${capabilities_raw:-none}"
     provides_out=$(printf '%s' "${ctx_provides% }" | tr ' ' ',')
-    printf 'provides: %s\n'      "${provides_out:-none}"
-    printf 'env_pass: %s\n'      "${env_pass_raw:-none}"
+    printf 'provides: %s\n' "${provides_out:-none}"
+    printf 'env_pass: %s\n' "${env_pass_raw:-none}"
     printf 'before_launch: %s\n' "${before_launch_raw:-none}"
-    printf 'add_dirs: %s\n'      "${add_dirs[*]:-none}"
-    printf 'deny: %s\n'          "${deny_raw:-none}"
-    printf 'agent: %s\n'         "${session_agent:-none}"
-    printf 'name: %s\n'          "${session_name:-none}"
-    printf 'trust: %s\n'         "$trust_line"
-    printf 'tier: %s\n'          "$lane_tier"
+    printf 'add_dirs: %s\n' "${add_dirs[*]:-none}"
+    printf 'deny: %s\n' "${deny_raw:-none}"
+    printf 'agent: %s\n' "${session_agent:-none}"
+    printf 'name: %s\n' "${session_name:-none}"
+    printf 'trust: %s\n' "$trust_line"
+    printf 'tier: %s\n' "$lane_tier"
     printf 'role_fragment: %s\n' "$role_fragment"
     # a count and the file, not the names: tests/claude-kickoff.sh forbids CLAUDE_CODE in dry-run output
     # shellcheck disable=SC2086

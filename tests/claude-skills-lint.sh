@@ -12,7 +12,10 @@ export LC_ALL=en_US.UTF-8
 fail=0
 
 ok() { printf 'ok: %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
 # check <description> <command...>: ok/FAIL on the command's exit status; on
 # failure the command's output (e.g. file:line of an offending match) follows.
 check() {
@@ -35,27 +38,43 @@ shared_skills_list() {
     bash -c 'source <(sed -n "/^shared_skills()/,/^}/p" "$1/scripts/claude-sync"); shared_skills' _ "$REPO_DIR"
 }
 is_shared() { shared_skills_list | grep -qx "$1"; }
-exists_and_shared() { [ -f "$SKILLS/$1/SKILL.md" ] || { echo "no $1/SKILL.md"; return 1; }; is_shared "$1" || { echo "$1 not in shared_skills()"; return 1; }; }
-not_shared() { is_shared "$1" && { echo "$1 still in shared_skills()"; return 1; }; return 0; }
+exists_and_shared() {
+    [ -f "$SKILLS/$1/SKILL.md" ] || {
+        echo "no $1/SKILL.md"; return 1
+    }
+    is_shared "$1" || {
+        echo "$1 not in shared_skills()"; return 1
+    }
+}
+not_shared() {
+    is_shared "$1" && {
+        echo "$1 still in shared_skills()"; return 1
+    }; return 0
+}
 # contains <file> <fixed string>...: every string occurs in the file.
 contains() {
     local f=$1 s rc=0
     shift
-    for s in "$@"; do grep -qF -- "$s" "$f" 2>/dev/null || { echo "missing: $s"; rc=1; }; done
+    for s in "$@"; do grep -qF -- "$s" "$f" 2>/dev/null || {
+        echo "missing: $s"
+        rc=1
+    }; done
     return "$rc"
 }
 # has_headings <file> <heading>...: each heading is a whole line of the file.
 has_headings() {
     local f=$1 h rc=0
     shift
-    for h in "$@"; do grep -qxF -- "$h" "$f" 2>/dev/null || { echo "missing heading: $h"; rc=1; }; done
+    for h in "$@"; do grep -qxF -- "$h" "$f" 2>/dev/null || {
+        echo "missing heading: $h"
+        rc=1
+    }; done
     return "$rc"
 }
 
 # Skill prose never enumerates accounts or context dirs (they come from the
 # squad config's accounts[]).
 no_context_dirs() { ! grep -nE -- '\.claude-(personal|exxo|reserve|default)\b' "$1"/*.md; }
-
 
 # --- Every in-scope skill: frontmatter ---------------------------------------
 for dir in "$SKILLS"/*/; do

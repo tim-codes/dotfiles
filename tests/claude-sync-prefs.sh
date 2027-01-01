@@ -11,27 +11,35 @@ set -uo pipefail
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-REPO="$T/repo"; FAKE="$T/home"
+REPO="$T/repo"
+FAKE="$T/home"
 mkdir -p "$REPO/scripts" "$REPO/files" "$FAKE"
 cp "$SRC_REPO/scripts/claude-sync" "$REPO/scripts/"
 cp -R "$SRC_REPO/files/claude" "$REPO/files/"
 for c in personal reserve exxo exxo-personal exxo-openrouter; do mkdir -p "$FAKE/.claude-$c"; done
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi
+}
 sync() { HOME="$FAKE" "$REPO/scripts/claude-sync" "$@"; }
 
-P="$FAKE/.claude-personal"; X="$FAKE/.claude-exxo"
+P="$FAKE/.claude-personal"
+X="$FAKE/.claude-exxo"
 # Personal: one managed key already current, one differing, the rest missing,
 # plus unrelated keys that must survive.
-cat > "$P/.claude.json" <<'JSON'
+cat >"$P/.claude.json" <<'JSON'
 {"oauthAccount":{"emailAddress":"sentinel-account"},"projects":{"/x":{"allowedTools":[]}},
  "numStartups":42,"deepLinkTerminal":"sentinel-differs","diffSidebarOpen":false}
 JSON
 chmod 640 "$P/.claude.json"
-printf '{"oauthAccount":{"emailAddress":"sentinel-exxo"},"numStartups":7}\n' > "$X/.claude.json"
+printf '{"oauthAccount":{"emailAddress":"sentinel-exxo"},"numStartups":7}\n' >"$X/.claude.json"
 cp "$X/.claude.json" "$T/exxo.orig"
 
 out="$(sync --diff 2>&1)"
@@ -43,7 +51,10 @@ check "diff: exxo lists its own preferences section" \
     grep -q "exxo/.claude.json preferences" <<<"$out"
 check "diff changed nothing" bash -c '! jq -e has\(\"effortCalloutDismissed\"\) "$1"' _ "$P/.claude.json"
 
-sync >"$T/apply.log" 2>&1 || { bad "apply exited non-zero"; cat "$T/apply.log"; }
+sync >"$T/apply.log" 2>&1 || {
+    bad "apply exited non-zero"
+    cat "$T/apply.log"
+}
 for c in personal reserve; do
     f="$FAKE/.claude-$c/.claude.json"
     check "$c: every managed key merged" \

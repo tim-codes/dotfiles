@@ -15,45 +15,45 @@
 set -e
 
 pipxPackages=(
-  # Ansible for ~/dev/homelab playbooks (zima, ragnar, odin). Installed via
-  # pipx rather than brew so it is not tied to Homebrew's default python
-  ansible
-  # Python dependency manager. pipx rather than brew so it is not tied to
-  # Homebrew's default python (its 3.14 venv dangled when that python went)
-  poetry
-  # pytest on PATH for repo test suites (dotfiles' tests/test_*.py, squad
-  # member test commands); Homebrew's python is externally managed (PEP 668)
-  pytest
+    # Ansible for ~/dev/homelab playbooks (zima, ragnar, odin). Installed via
+    # pipx rather than brew so it is not tied to Homebrew's default python
+    ansible
+    # Python dependency manager. pipx rather than brew so it is not tied to
+    # Homebrew's default python (its 3.14 venv dangled when that python went)
+    poetry
+    # pytest on PATH for repo test suites (dotfiles' tests/test_*.py, squad
+    # member test commands); Homebrew's python is externally managed (PEP 668)
+    pytest
 )
 
 if ! command -v pipx >/dev/null; then
-  echo "pipx-packages: pipx not installed (brew-update installs the pipx formula), skipping"
-  exit 0
+    echo "pipx-packages: pipx not installed (brew-update installs the pipx formula), skipping"
+    exit 0
 fi
 
 py312="$(brew --prefix python@3.12)/bin/python3.12"
 if [[ ! -x $py312 ]]; then
-  echo "pipx-packages: $py312 missing (brew-update installs python@3.12)" >&2
-  exit 1
+    echo "pipx-packages: $py312 missing (brew-update installs python@3.12)" >&2
+    exit 1
 fi
 
 want="$($py312 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
 venvs="$(pipx environment --value PIPX_LOCAL_VENVS)"
 
 for package in $pipxPackages; do
-  venv="$venvs/$package"
-  if [[ ! -d $venv ]]; then
-    echo "$package: installing on python $want"
-    pipx install --python "$py312" "$package"
-    continue
-  fi
+    venv="$venvs/$package"
+    if [[ ! -d $venv ]]; then
+        echo "$package: installing on python $want"
+        pipx install --python "$py312" "$package"
+        continue
+    fi
 
-  # Ask the venv's own interpreter; empty when it is dangling.
-  have="$("$venv/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
-  if [[ $have == $want ]]; then
-    echo "$package: already on python $want"
-  else
-    echo "$package: venv python is '${have:-missing}', want $want; reinstalling"
-    pipx reinstall --python "$py312" "$package"
-  fi
+    # Ask the venv's own interpreter; empty when it is dangling.
+    have="$("$venv/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
+    if [[ $have == $want ]]; then
+        echo "$package: already on python $want"
+    else
+        echo "$package: venv python is '${have:-missing}', want $want; reinstalling"
+        pipx reinstall --python "$py312" "$package"
+    fi
 done

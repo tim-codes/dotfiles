@@ -15,7 +15,10 @@ SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KICK="$SRC_REPO/scripts/claude-kickoff"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-FAKE="$(cd "$T" && pwd -P)/home"; BIN="$T/bin"; REC="$T/rec"; SREC="$T/squad-rec"
+FAKE="$(cd "$T" && pwd -P)/home"
+BIN="$T/bin"
+REC="$T/rec"
+SREC="$T/squad-rec"
 CFG="$FAKE/.claude-exxo-personal"
 W="$FAKE/work/proj"
 ROLES_DIR="$FAKE/.config/squad/roles"
@@ -57,10 +60,20 @@ mkfile mention '' 'Plan with /squad-planner later.'
 SJ='{"permissions":{"deny":["Bash(op read*)"]},"env":{"GAIA_TIER":"builder"}}'
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
-kick() { rm -f "$SREC"; out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" SREC="$SREC" "$KICK" "$@" 2>&1); rc=$?; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@"; then ok "$d"; else bad "$d"; fi
+}
+kick() {
+    rm -f "$SREC"
+    out=$(HOME="$FAKE" PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" REC="$REC" SREC="$SREC" "$KICK" "$@" 2>&1)
+    rc=$?
+}
 has() { printf '%s\n' "$out" | grep -qF -- "$1"; }
 hasx() { printf '%s\n' "$out" | grep -qxF -- "$1"; }
 recs() { tr '\n' ' ' <"$REC"; }
@@ -97,7 +110,8 @@ check "  and names /tmp/x/builder-instructions.md" grep -qx "arg</tmp/x/builder-
 mkdir -p /tmp/x/plugin
 kick "$T/client.md"
 check "  plugin dir is taken from it" grep -qx "arg</tmp/x/plugin>" "$REC"
-rmdir /tmp/x/plugin 2>/dev/null; rmdir /tmp/x 2>/dev/null
+rmdir /tmp/x/plugin 2>/dev/null
+rmdir /tmp/x 2>/dev/null
 printf '[broker]\nroles_dir = "~/custom-roles"\n' >"$FAKE/.config/squad/config.toml"
 kick "$T/client.md"
 check "~ in [broker] roles_dir is expanded" bash -c 'grep -qx "arg<$2/custom-roles/builder-instructions.md>" "$1"' _ "$REC" "$FAKE"
@@ -161,11 +175,16 @@ check "--help says role makes a session Gaia's and standalone kickoffs leave it 
     bash -c '"$1" --help | grep -q "Setting \`role\` makes the session Gaia'"'"'s" && "$1" --help | grep -q "standalone kickoffs leave \`role\` out"' _ "$KICK"
 
 # --- nothing is written ---
-snap() { { find "$FAKE" -exec stat -f '%N %m %z' {} + 2>/dev/null | sort; git -C "$SRC_REPO" status --porcelain; } | shasum; }
+snap() { {
+    find "$FAKE" -exec stat -f '%N %m %z' {} + 2>/dev/null | sort
+    git -C "$SRC_REPO" status --porcelain
+} | shasum; }
 before=$(snap)
 kick "$T/client.md"
 kick "$T/client.md" --dry-run
 after=$(snap)
 check "a launch and a dry-run write nothing in the repo or the fake home" [ "$before" = "$after" ]
 
-if [ "$fail" -eq 0 ]; then echo "all claude-kickoff role tests passed"; else echo "claude-kickoff role tests FAILED"; exit 1; fi
+if [ "$fail" -eq 0 ]; then echo "all claude-kickoff role tests passed"; else
+    echo "claude-kickoff role tests FAILED"; exit 1
+fi

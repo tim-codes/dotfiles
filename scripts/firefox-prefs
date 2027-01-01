@@ -15,8 +15,12 @@ src="$HOME/.config/firefox/user.js"
 ffdir="$HOME/Library/Application Support/Firefox"
 ini="$ffdir/profiles.ini"
 
-[[ -f $src ]] || { print -u2 "no $src — run 'stow --target ~ src' first"; exit 1 }
-[[ -f $ini ]] || { print -u2 "no $ini — is Firefox installed?"; exit 1 }
+[[ -f $src ]] || {
+    print -u2 "no $src — run 'stow --target ~ src' first"; exit 1
+}
+[[ -f $ini ]] || {
+    print -u2 "no $ini — is Firefox installed?"; exit 1
+}
 
 # Every profile named as the default of an installation (release, dev edition…).
 profiles=("${(@f)$(awk -F= '
@@ -25,17 +29,19 @@ profiles=("${(@f)$(awk -F= '
   in_install && $1 == "Default" { print $2 }
 ' "$ini")}")
 
-(( ${#profiles} )) || { print -u2 "no [Install*] sections in profiles.ini"; exit 1 }
+((${#profiles})) || {
+    print -u2 "no [Install*] sections in profiles.ini"; exit 1
+}
 
 for rel in $profiles; do
-  [[ -n $rel ]] || continue
-  dest="$ffdir/$rel/user.js"
-  if [[ -e $dest && ! -L $dest ]]; then
-    print -u2 "skip: $rel/user.js exists and is not a symlink — move it aside first"
-    continue
-  fi
-  ln -sfn "$src" "$dest"
-  print "linked: $rel/user.js"
+    [[ -n $rel ]] || continue
+    dest="$ffdir/$rel/user.js"
+    if [[ -e $dest && ! -L $dest ]]; then
+        print -u2 "skip: $rel/user.js exists and is not a symlink — move it aside first"
+        continue
+    fi
+    ln -sfn "$src" "$dest"
+    print "linked: $rel/user.js"
 done
 
 print "\nRestart Firefox for the prefs to apply."

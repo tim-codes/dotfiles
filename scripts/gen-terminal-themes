@@ -49,18 +49,22 @@ GHOSTTY_BIN="/Applications/Ghostty.app/Contents/MacOS/ghostty"
 
 check_only=false
 if [[ "${1:-}" == "--check" ]]; then
-  check_only=true
+    check_only=true
 elif [[ $# -gt 0 ]]; then
-  printf 'unknown argument: %s\n' "$1" >&2
-  exit 2
+    printf 'unknown argument: %s\n' "$1" >&2
+    exit 2
 fi
 
-[[ -d "$SRC_DIR" ]] || { printf 'no %s\n' "$SRC_DIR" >&2; exit 1; }
-command -v python3 >/dev/null || { printf 'python3 is required\n' >&2; exit 1; }
+[[ -d "$SRC_DIR" ]] || {
+    printf 'no %s\n' "$SRC_DIR" >&2; exit 1
+}
+command -v python3 >/dev/null || {
+    printf 'python3 is required\n' >&2; exit 1
+}
 
 render() {
-  # $1 = source .toml path, $2 = "ghostty" | "tmux". Writes to stdout.
-  python3 - "$1" "$2" <<'PY'
+    # $1 = source .toml path, $2 = "ghostty" | "tmux". Writes to stdout.
+    python3 - "$1" "$2" <<'PY'
 import pathlib, sys, tomllib
 
 ORDER = ("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white")
@@ -179,45 +183,45 @@ stale=()
 generated=0
 
 for theme in "$SRC_DIR"/*.toml; do
-  name="$(basename "$theme" .toml)"
+    name="$(basename "$theme" .toml)"
 
-  for target in ghostty tmux; do
-    if [[ "$target" == ghostty ]]; then
-      dest="$GHOSTTY_DIR/$name"
-    else
-      dest="$TMUX_DIR/$name.conf"
-    fi
+    for target in ghostty tmux; do
+        if [[ "$target" == ghostty ]]; then
+            dest="$GHOSTTY_DIR/$name"
+        else
+            dest="$TMUX_DIR/$name.conf"
+        fi
 
-    rendered="$(render "$theme" "$target")"
+        rendered="$(render "$theme" "$target")"
 
-    if $check_only; then
-      if [[ ! -f "$dest" ]] || [[ "$rendered" != "$(cat "$dest")" ]]; then
-        stale+=("$target/$name")
-      fi
-      continue
-    fi
+        if $check_only; then
+            if [[ ! -f "$dest" ]] || [[ "$rendered" != "$(cat "$dest")" ]]; then
+                stale+=("$target/$name")
+            fi
+            continue
+        fi
 
-    printf '%s\n' "$rendered" > "$dest"
-    generated=$((generated + 1))
+        printf '%s\n' "$rendered" >"$dest"
+        generated=$((generated + 1))
 
-    # Catch a malformed mapping here rather than on the next theme switch.
-    if [[ "$target" == ghostty && -x "$GHOSTTY_BIN" ]]; then
-      if ! "$GHOSTTY_BIN" +validate-config --config-file="$dest" >/dev/null 2>&1; then
-        printf 'ghostty rejected generated theme: %s\n' "$dest" >&2
-        exit 1
-      fi
-    fi
-  done
+        # Catch a malformed mapping here rather than on the next theme switch.
+        if [[ "$target" == ghostty && -x "$GHOSTTY_BIN" ]]; then
+            if ! "$GHOSTTY_BIN" +validate-config --config-file="$dest" >/dev/null 2>&1; then
+                printf 'ghostty rejected generated theme: %s\n' "$dest" >&2
+                exit 1
+            fi
+        fi
+    done
 done
 
 if $check_only; then
-  if [[ ${#stale[@]} -gt 0 ]]; then
-    printf 'stale generated themes: %s\n' "${stale[*]}" >&2
-    printf 'run scripts/gen-terminal-themes to regenerate\n' >&2
-    exit 1
-  fi
-  printf 'terminal themes up to date\n'
-  exit 0
+    if [[ ${#stale[@]} -gt 0 ]]; then
+        printf 'stale generated themes: %s\n' "${stale[*]}" >&2
+        printf 'run scripts/gen-terminal-themes to regenerate\n' >&2
+        exit 1
+    fi
+    printf 'terminal themes up to date\n'
+    exit 0
 fi
 
 printf 'generated %d theme files across ghostty and tmux\n' "$generated"

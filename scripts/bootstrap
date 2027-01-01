@@ -13,11 +13,11 @@ DOTFILES_ROOT="$HOME/dev/dotfiles"
 
 echo "==> [1/4] Xcode Command Line Tools"
 if ! xcode-select -p &>/dev/null; then
-  xcode-select --install || true
-  echo "    Waiting for Command Line Tools install to finish (complete the GUI dialog)..."
-  until xcode-select -p &>/dev/null; do
-    sleep 10
-  done
+    xcode-select --install || true
+    echo "    Waiting for Command Line Tools install to finish (complete the GUI dialog)..."
+    until xcode-select -p &>/dev/null; do
+        sleep 10
+    done
 fi
 echo "    OK: $(xcode-select -p)"
 
@@ -25,18 +25,18 @@ echo "==> [2/4] 1Password SSH agent + GitHub auth (scripts/ssh-prereq)"
 # Same script init runs first. Before the clone there is no local copy, so
 # take it from main - the same place this bootstrap was curled from.
 if [[ -x "$DOTFILES_ROOT/scripts/ssh-prereq" ]]; then
-  "$DOTFILES_ROOT/scripts/ssh-prereq"
+    "$DOTFILES_ROOT/scripts/ssh-prereq"
 else
-  curl -fsSL https://raw.githubusercontent.com/tim-codes/dotfiles/main/scripts/ssh-prereq | bash
+    curl -fsSL https://raw.githubusercontent.com/tim-codes/dotfiles/main/scripts/ssh-prereq | bash
 fi
 
 echo "==> [3/4] Clone dotfiles to $DOTFILES_ROOT"
 mkdir -p "$HOME/dev"
 if [[ -d "$DOTFILES_ROOT/.git" ]]; then
-  echo "    Repo already cloned; pulling latest main"
-  git -C "$DOTFILES_ROOT" pull --ff-only origin main
+    echo "    Repo already cloned; pulling latest main"
+    git -C "$DOTFILES_ROOT" pull --ff-only origin main
 else
-  git clone "$DOTFILES_REPO" "$DOTFILES_ROOT"
+    git clone "$DOTFILES_REPO" "$DOTFILES_ROOT"
 fi
 
 echo "==> [4/4] Run dotfiles init"

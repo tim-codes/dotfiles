@@ -16,7 +16,9 @@
 tty="${1#/dev/}"
 local_host() { hostname -s 2>/dev/null || hostname | cut -d. -f1; }
 
-[ -n "$tty" ] || { local_host; exit 0; }
+[ -n "$tty" ] || {
+    local_host; exit 0
+}
 
 # Foreground processes on the tty ('+' in stat), first ssh/mosh among them.
 # ssh options that take a value (ssh(1)) are skipped with their argument; the
@@ -39,7 +41,7 @@ host=$(ps -t "$tty" -o stat= -o args= 2>/dev/null | awk '
   }')
 
 if [ -n "$host" ]; then
-  printf '→ %s\n' "$host"
+    printf '→ %s\n' "$host"
 else
-  local_host
+    local_host
 fi

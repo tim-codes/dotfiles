@@ -29,13 +29,23 @@ chmod +x "$BIN/tmux" "$BIN/claude-kickoff"
 printf 'S={{SCOPE}} T={{TARGET}} B={{BUILDER}} N={{NAME}} C={{CONTEXT}}\n' >"$T/template.md"
 
 export TMUX_LOG="$T/tmux.log" KICK_LOG="$T/kick.log"
-: >"$TMUX_LOG"; : >"$KICK_LOG"
+: >"$TMUX_LOG"
+: >"$KICK_LOG"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
-expect_rc() { local d="$1" want="$2"; if [ "$rc" = "$want" ]; then ok "$d"; else bad "$d (rc=$rc, want $want)"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@"; then ok "$d"; else bad "$d"; fi
+}
+expect_rc() {
+    local d="$1" want="$2"
+    if [ "$rc" = "$want" ]; then ok "$d"; else bad "$d (rc=$rc, want $want)"; fi
+}
 
 # run <args...>: default env is inside tmux, context personal; sets rc, out, err.
 run() {
@@ -47,14 +57,20 @@ run() {
 # runenv <env assignments...> -- <args...>: same, but with a custom environment.
 runenv() {
     local envs=()
-    while [ "$1" != -- ]; do envs+=("$1"); shift; done
+    while [ "$1" != -- ]; do
+        envs+=("$1"); shift
+    done
     shift
     out=$(env -i PATH="$BIN:/usr/bin:/bin" HOME="$T/home" TMUX_LOG="$TMUX_LOG" KICK_LOG="$KICK_LOG" UX_DESIGNER_TEMPLATE="$T/template.md" "${envs[@]}" "$PEER" "$@" 2>"$T/err")
     rc=$?
     err=$(cat "$T/err")
 }
 newwin() { grep -c '^new-window' "$TMUX_LOG"; }
-reset() { : >"$TMUX_LOG"; : >"$KICK_LOG"; rm -rf "$T/briefs"; }
+reset() {
+    : >"$TMUX_LOG"
+    : >"$KICK_LOG"
+    rm -rf "$T/briefs"
+}
 
 run start --target http://localhost:3000 --scope 'Nav & density (main screen)' --builder builder-1 --cwd "$T/app" --brief-dir "$T/briefs"
 check "start_prints_brief_name_window" bash -c 'printf "%s\n" "$1" | grep -qx "name: ux-designer-nav-density-main-screen" && printf "%s\n" "$1" | grep -qx "window: @7" && printf "%s\n" "$1" | grep -q "^brief: $2/briefs/[0-9]\{6\}-[0-9]\{6\}-nav-density-main-screen\.md$"' _ "$out" "$T"

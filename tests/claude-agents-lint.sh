@@ -10,7 +10,10 @@ EXPECTED=(git-pr-ops sanity-cms ux-designer)
 # The six agents that moved to the exxo-common plugin are retired here.
 MOVED=(implementer reviewer investigator design-architect conformity-reviewer notion-ops)
 fail=0
-err() { printf 'FAIL: %s\n' "$*"; fail=1; }
+err() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
 
 for n in "${EXPECTED[@]}"; do
     [ -f "$AGENTS/$n.md" ] || err "missing agent $n.md"
@@ -23,16 +26,18 @@ done
 for f in "$AGENTS"/*.md; do
     [ -f "$f" ] || continue
     base="$(basename "$f" .md)"
-    [ "$(head -1 "$f")" = "---" ] || { err "$base: frontmatter must start on line 1"; continue; }
+    [ "$(head -1 "$f")" = "---" ] || {
+        err "$base: frontmatter must start on line 1"; continue
+    }
     fm="$(awk 'NR==1{next} /^---$/{exit} {print}' "$f")"
     body="$(awk 'NR==1{next} f{print} /^---$/{f=1}' "$f")"
     name="$(printf '%s\n' "$fm" | sed -n 's/^name: *//p')"
     desc="$(printf '%s\n' "$fm" | sed -n 's/^description: *//p')"
     model="$(printf '%s\n' "$fm" | sed -n 's/^model: *//p')"
     [ "$name" = "$base" ] || err "$base: name '$name' != file basename"
-    case "$name" in *:*) err "$base: name must not contain ':'";; esac
+    case "$name" in *:*) err "$base: name must not contain ':'" ;; esac
     [ -n "$desc" ] || err "$base: empty description"
-    case "$model" in sonnet|opus|haiku|inherit) ;; *) err "$base: model '$model' not sonnet|opus|haiku|inherit";; esac
+    case "$model" in sonnet | opus | haiku | inherit) ;; *) err "$base: model '$model' not sonnet|opus|haiku|inherit" ;; esac
     # ux-designer runs as a main session (claude --agent), which gets CLAUDE.md; it has its own check below.
     [ "$base" = ux-designer ] && continue
     printf '%s\n' "$body" | grep -q '^## Environment' || err "$base: no '## Environment' section"

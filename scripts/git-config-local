@@ -33,18 +33,21 @@ target="${HOME}/.gitconfig.local"
 case "${GIT_CONFIG_LOCAL_PLATFORM:+override}" in
     override) platform="$GIT_CONFIG_LOCAL_PLATFORM" ;;
     *) case "$(uname -s)" in
-    Darwin) platform=mac ;;
-    MINGW*|MSYS*|CYGWIN*) platform=windows ;;
-    *) if grep -qi microsoft /proc/version 2>/dev/null; then platform=wsl; else platform=linux; fi ;;
+        Darwin) platform=mac ;;
+        MINGW* | MSYS* | CYGWIN*) platform=windows ;;
+        *) if grep -qi microsoft /proc/version 2>/dev/null; then platform=wsl; else platform=linux; fi ;;
     esac ;;
 esac
 
 case "$platform" in
-    mac)     op_sign="/Applications/1Password.app/Contents/MacOS/op-ssh-sign" ;;
-    wsl)     win_user="${WSL_WINDOWS_USER:-$USER}"; win_c="${WSL_WIN_C:-/mnt/c}"
-             op_sign="$win_c/Users/$win_user/AppData/Local/Microsoft/WindowsApps/op-ssh-sign-wsl.exe" ;;
+    mac) op_sign="/Applications/1Password.app/Contents/MacOS/op-ssh-sign" ;;
+    wsl)
+        win_user="${WSL_WINDOWS_USER:-$USER}"
+        win_c="${WSL_WIN_C:-/mnt/c}"
+        op_sign="$win_c/Users/$win_user/AppData/Local/Microsoft/WindowsApps/op-ssh-sign-wsl.exe"
+        ;;
     windows) op_sign="$(cygpath -m "${LOCALAPPDATA}/Microsoft/WindowsApps/op-ssh-sign.exe" 2>/dev/null)" ;;
-    linux)   op_sign="/opt/1Password/op-ssh-sign" ;;
+    linux) op_sign="/opt/1Password/op-ssh-sign" ;;
 esac
 
 [ -e "$op_sign" ] || echo "git-config-local: WARNING: no op-ssh-sign at $op_sign - signing will fail" >&2
@@ -78,13 +81,15 @@ if [ "$platform" = windows ]; then
 \thooksPath = $(cygpath -m "$repo_root")/src/.config/git/hooks"
 fi
 
-if [ "${1:-}" = --print ]; then printf '%b\n' "$content"; exit 0; fi
+if [ "${1:-}" = --print ]; then
+    printf '%b\n' "$content"; exit 0
+fi
 
 if [ -e "$target" ] && [ "$(cat "$target")" = "$(printf '%b' "$content")" ]; then
     echo "git-config-local: ~/.gitconfig.local already current ($platform)"
 else
     [ -e "$target" ] && cp "$target" "$target.bak-$(date +%Y%m%d%H%M%S)"
-    printf '%b\n' "$content" > "$target"
+    printf '%b\n' "$content" >"$target"
     echo "git-config-local: wrote ~/.gitconfig.local ($platform)"
 fi
 
@@ -107,7 +112,7 @@ if [ "$platform" = windows ] && [ ! -L "${HOME}/.gitconfig" ]; then
         echo "git-config-local: ~/.gitconfig already points at the repo baseline"
     else
         [ -e "${HOME}/.gitconfig" ] && cp "${HOME}/.gitconfig" "${HOME}/.gitconfig.bak-$(date +%Y%m%d%H%M%S)"
-        printf '%b\n' "$gc" > "${HOME}/.gitconfig"
+        printf '%b\n' "$gc" >"${HOME}/.gitconfig"
         echo "git-config-local: wrote ~/.gitconfig (includes the repo baseline)"
     fi
 fi

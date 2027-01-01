@@ -9,8 +9,11 @@ set -uo pipefail
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GUARD="$SRC_REPO/scripts/claude-bounded-watch-guard"
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
 
 # expect <deny|allow> <run_in_background true|false> <command>
 expect() {
@@ -22,29 +25,29 @@ expect() {
 }
 
 # allowed: bounded
-expect allow true  'timeout 30m gh pr checks 12 -R a/b --watch'
-expect allow true  'gtimeout 1h gh run watch 99'
-expect allow true  "timeout 45m bash -c 'until gh pr view 1 --json mergedAt; do sleep 30; done'"
-expect allow true  'timeout 3600 gh pr checks 1 --watch'
-expect allow true  'timeout -k 10s 20m gh pr checks 1 --watch'
-expect allow true  'GH_PAGER= timeout 5m gh pr checks 1 --watch'
+expect allow true 'timeout 30m gh pr checks 12 -R a/b --watch'
+expect allow true 'gtimeout 1h gh run watch 99'
+expect allow true "timeout 45m bash -c 'until gh pr view 1 --json mergedAt; do sleep 30; done'"
+expect allow true 'timeout 3600 gh pr checks 1 --watch'
+expect allow true 'timeout -k 10s 20m gh pr checks 1 --watch'
+expect allow true 'GH_PAGER= timeout 5m gh pr checks 1 --watch'
 # denied: unbounded or too long
-expect deny  true  'gh pr checks 12 -R a/b --watch'
-expect deny  true  'gh run watch 99'
-expect deny  true  "until gh pr view 1 --json mergedAt; do sleep 30; done"
-expect deny  true  'while true; do gh pr checks 1; sleep 60; done'
-expect deny  true  'sleep 600 && echo done'
-expect deny  true  'timeout 2h gh pr checks 1 --watch'
-expect deny  true  'timeout 61m gh pr checks 1 --watch'
-expect deny  true  'timeout 1d gh run watch 1'
-expect deny  true  'echo start; timeout 30m true; gh pr checks 1 --watch'
+expect deny true 'gh pr checks 12 -R a/b --watch'
+expect deny true 'gh run watch 99'
+expect deny true "until gh pr view 1 --json mergedAt; do sleep 30; done"
+expect deny true 'while true; do gh pr checks 1; sleep 60; done'
+expect deny true 'sleep 600 && echo done'
+expect deny true 'timeout 2h gh pr checks 1 --watch'
+expect deny true 'timeout 61m gh pr checks 1 --watch'
+expect deny true 'timeout 1d gh run watch 1'
+expect deny true 'echo start; timeout 30m true; gh pr checks 1 --watch'
 # not applicable: foreground, or a background non-wait
 expect allow false 'gh pr checks 12 --watch'
 expect allow false 'sleep 5'
-expect allow true  'pnpm dev'
-expect allow true  'npm run dev -- --port 3001'
-expect allow true  'cargo build --release'
-expect allow true  'cloudflared tunnel run foo'
+expect allow true 'pnpm dev'
+expect allow true 'npm run dev -- --port 3001'
+expect allow true 'cargo build --release'
+expect allow true 'cloudflared tunnel run foo'
 
 # fails open on junk input
 if [ -z "$(printf 'not json' | "$GUARD")" ]; then ok "fails open on bad JSON"; else bad "bad JSON produced output"; fi

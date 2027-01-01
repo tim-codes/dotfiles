@@ -16,7 +16,9 @@ set -uo pipefail
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-REPO="$T/repo"; FAKE="$T/home"; BIN="$T/bin"
+REPO="$T/repo"
+FAKE="$T/home"
+BIN="$T/bin"
 mkdir -p "$REPO/scripts" "$REPO/files" "$FAKE" "$BIN" "$T/empty"
 cp "$SRC_REPO/scripts/claude-sync" "$REPO/scripts/"
 cp -R "$SRC_REPO/files/claude" "$REPO/files/"
@@ -24,14 +26,23 @@ CTXS=(personal reserve exxo exxo-personal exxo-openrouter)
 for c in "${CTXS[@]}"; do mkdir -p "$FAKE/.claude-$c"; done
 
 fail=0
-ok()   { printf 'ok:   %s\n' "$*"; }
-bad()  { printf 'FAIL: %s\n' "$*"; fail=1; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
 skip() { printf 'skip: %s\n' "$*"; }
-check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
+check() {
+    local d="$1"; shift
+    if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi
+}
 
 # GAIA_HOST=1: the fake home has no broker plist, so without it claude-sync
 # writes the remote squad MCP entry and the stdio assertion below cannot hold.
-GAIA_HOST=1 HOME="$FAKE" "$REPO/scripts/claude-sync" >"$T/sync.log" 2>&1 || { bad "claude-sync exited non-zero"; cat "$T/sync.log"; }
+GAIA_HOST=1 HOME="$FAKE" "$REPO/scripts/claude-sync" >"$T/sync.log" 2>&1 || {
+    bad "claude-sync exited non-zero"
+    cat "$T/sync.log"
+}
 S() { echo "$FAKE/.claude-$1/settings.json"; }
 J() { echo "$FAKE/.claude-$1/.claude.json"; }
 
@@ -112,7 +123,10 @@ fi
 if [ -r "$README" ]; then
     awk '/^## 8\. /{f=1;next} /^## 9\. /{f=0} f&&/^```json/{j=1;next} f&&j&&/^```/{exit} f&&j' "$README" >"$T/rule8.json"
     if jq -e '.hooks | length >= 9' "$T/rule8.json" >/dev/null 2>&1; then
-        for ev in $(for row in "${ROWS[@]}"; do IFS='@' read -r e _ _ _ <<<"$row"; echo "$e"; done | sort -u); do
+        for ev in $(for row in "${ROWS[@]}"; do
+            IFS='@' read -r e _ _ _ <<<"$row"
+            echo "$e"
+        done | sort -u); do
             check "hook handlers equal contracts rule 8 byte for byte: $ev" \
                 jq -e --slurpfile r "$T/rule8.json" --arg e "$ev" \
                 '. as $m | $r[0].hooks[$e] as $w | ($w | length) >= 1 and ([$w[] | . as $x | select([$m.hooks[$e][] | select(. == $x)] | length == 1)] | length) == ($w | length)' "$(S exxo)"
@@ -147,14 +161,16 @@ chmod +x "$BIN/squad"
 for c in "${CMDS[@]}"; do
     arg="$(sed -E 's/.*squad hook ([a-z-]+)\).*/\1/' <<<"$c")"
     rm -f "$T/argv" "$T/stdin"
-    out="$(PATH="$BIN:/usr/bin:/bin" /bin/sh -c "$c" <<<"$INPUT" 2>/dev/null)"; rc=$?
+    out="$(PATH="$BIN:/usr/bin:/bin" /bin/sh -c "$c" <<<"$INPUT" 2>/dev/null)"
+    rc=$?
     check "hook command passes stdin and stdout through: $arg" \
         bash -c '[ "$1" -eq 0 ] && [ "$2" = "{\"stub\":true}" ] && [ "$(cat "$3")" = "hook $4" ] && [ "$(cat "$5")" = "$6" ]' \
         _ "$rc" "$out" "$T/argv" "$arg" "$T/stdin" "$INPUT"
 done
 for c in "${CMDS[@]}"; do
     arg="$(sed -E 's/.*squad hook ([a-z-]+)\).*/\1/' <<<"$c")"
-    out="$(PATH="$T/empty:/usr/bin:/bin" /bin/sh -c "$c" <<<"$INPUT" 2>/dev/null)"; rc=$?
+    out="$(PATH="$T/empty:/usr/bin:/bin" /bin/sh -c "$c" <<<"$INPUT" 2>/dev/null)"
+    rc=$?
     check "squad missing: $arg exits 0 with empty stdout" bash -c '[ "$1" -eq 0 ] && [ -z "$2" ]' _ "$rc" "$out"
 done
 cat >"$BIN/squad" <<'STUB'
@@ -165,7 +181,8 @@ exit 2
 STUB
 for c in "${CMDS[@]}"; do
     arg="$(sed -E 's/.*squad hook ([a-z-]+)\).*/\1/' <<<"$c")"
-    out="$(PATH="$BIN:/usr/bin:/bin" /bin/sh -c "$c" <<<"$INPUT" 2>/dev/null)"; rc=$?
+    out="$(PATH="$BIN:/usr/bin:/bin" /bin/sh -c "$c" <<<"$INPUT" 2>/dev/null)"
+    rc=$?
     check "v0.4 squad exiting 2: $arg exits 0 with empty stdout" bash -c '[ "$1" -eq 0 ] && [ -z "$2" ]' _ "$rc" "$out"
 done
 

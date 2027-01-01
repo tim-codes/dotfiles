@@ -12,14 +12,14 @@
 set -e
 
 if ! command -v gcloud >/dev/null; then
-  echo "gcloud-setup: gcloud not installed (brew-update installs the gcloud-cli cask), skipping"
-  exit 0
+    echo "gcloud-setup: gcloud not installed (brew-update installs the gcloud-cli cask), skipping"
+    exit 0
 fi
 
 py312="$(brew --prefix python@3.12)/bin/python3.12"
 if [[ ! -x $py312 ]]; then
-  echo "gcloud-setup: $py312 missing (brew-update installs python@3.12)" >&2
-  exit 1
+    echo "gcloud-setup: $py312 missing (brew-update installs python@3.12)" >&2
+    exit 1
 fi
 
 venv="$HOME/.config/gcloud/virtenv"
@@ -31,18 +31,18 @@ unset CLOUDSDK_PYTHON_SITEPACKAGES
 
 have="$(gcloud config virtualenv describe 2>/dev/null | awk '/^python_version/ {getline; print $1}')"
 if [[ $have != $want.* ]]; then
-  echo "gcloud-setup: virtualenv python is '${have:-none}', want $want.x; recreating"
-  gcloud config virtualenv delete --quiet 2>/dev/null || true
-  gcloud config virtualenv create --quiet --python-to-use="$py312"
+    echo "gcloud-setup: virtualenv python is '${have:-none}', want $want.x; recreating"
+    gcloud config virtualenv delete --quiet 2>/dev/null || true
+    gcloud config virtualenv create --quiet --python-to-use="$py312"
 fi
 
 # `describe` reports enabled: true/false
 if ! gcloud config virtualenv describe 2>/dev/null | grep -q '^enabled: true'; then
-  gcloud config virtualenv enable
+    gcloud config virtualenv enable
 fi
 
 if ! "$venv/bin/python" -c 'import numpy' 2>/dev/null; then
-  "$venv/bin/pip" install --quiet --upgrade numpy
+    "$venv/bin/pip" install --quiet --upgrade numpy
 fi
 
 "$venv/bin/python" -c 'import numpy, ssl; print("gcloud-setup: ok, python", __import__("sys").version.split()[0], "numpy", numpy.__version__)'

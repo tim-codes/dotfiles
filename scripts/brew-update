@@ -1,125 +1,125 @@
 #!/bin/zsh
 
 brewDeps=(
-  asciinema
-  awscli
-  bash
-  bat
-  btop
-  # Cloud SQL Auth Proxy: IAM-authenticated, read-only checks against
-  # exxo-platform-pg (e.g. billing ledger role/migration state) without
-  # authorised networks.
-  cloud-sql-proxy
-  colordiff
-  composer
-  # macOS ships no timeout(1)/nproc/shuf, so Linux-written scripts and agent
-  # tooling die with exit 127 rather than timing out. coreutils g-prefixes only
-  # the names that would collide (gls, gdate, ...) and links everything else
-  # under its normal name, so installing it is the whole fix. Deliberately no
-  # libexec/gnubin on PATH — that swaps ls/cp/date/sed shell-wide.
-  coreutils
-  crane
-  ctop
-  diff-so-fancy
-  docker-compose
-  # Open XML SDK validation/editing of Office files (exxo-common office-files
-  # skill). pinned: its xlsxtool targets net10.0 and runs through plain
-  # `dotnet`; the unversioned formula moved to 11, whose host cannot see a 10
-  # runtime in another keg, so xlsx-check.sh failed to launch. Linked below.
-  "dotnet@10"
-  fd
-  fish
-  fzf
-  # Homebrew git ahead of Apple's /usr/bin/git on PATH: minimum supported git
-  # is 2.54 (config-based hooks, `hook.<name>.*`); Apple Git lags behind.
-  git
-  gh
-  glab
-  glances
-  # markdown rendering in the terminal: glow for prose, mdcat for table-heavy
-  # docs (see the `md` fish function in src/.config/fish/common.fish)
-  glow
-  # canonical name; "gpg" is an old alias for the same formula
-  gnupg
-  # Go toolchain — Exxo platform infra (Cloud Run functions under exxo-infra/functions/)
-  go
-  # Go language server — completes the TS/Go/Rust LSP trio (typescript-language-server
-  # lives in pnpm-globals, rust-analyzer is a rustup component in setup-macbook)
-  gopls
-  gradle
-  helm
-  htop
-  httpie
-  jq
-  just
-  k9s
-  lazydocker
-  lazygit
-  # psql for the Cloud SQL proxy checks above. Keg-only: run it as
-  # /opt/homebrew/opt/libpq/bin/psql rather than linking over anything.
-  libpq
-  lsd
-  mdcat
-  # Node version manager (replaced nvm). Node installs at a stable path,
-  # ~/.local/share/mise/installs/node/24, that IntelliJ's interpreter config and
-  # launchd can point at; fnm's per-shell multishell symlinks could not offer
-  # that. Config: src/.config/mise/config.toml.
-  mise
-  mysql-client
-  ncdu
-  fastfetch
-  neovim
-  pandoc
-  # pinned: h2gc-legacy requires 8.3. Must be linked AFTER composer, which pulls
-  # in the unversioned php formula as a dependency and auto-links it on top.
-  "php@8.3"
-  pipx
-  pmd
-  pnpm
-  # PowerShell 7 (pwsh) — host for the ExchangeOnlineManagement module (scripts/pwsh-modules)
-  powershell
-  # pdftoppm for rasterising PDF pages — Claude Code needs it to visually
-  # inspect PDFs (e.g. verifying generated Exxo report renders)
-  poppler
-  # pinned interpreter for the gcloud CLI (see scripts/gcloud-setup) and the
-  # pipx venvs (see scripts/pipx-packages); Python 3.14 breaks gcloud storage
-  # with ssl.PROTOCOL_TLSv1 and ansible-core does not run on 3.15. Keeping it
-  # listed stops a cleanup from removing the interpreter under those venvs.
-  "python@3.12"
-  # from pulumi's own tap (its homebrew/core formula conflicts with the tap one
-  # and brew refuses to upgrade across taps)
-  "pulumi/tap/pulumi"
-  # redis-cli for inspecting the local secret cache (the cache itself runs as
-  # a container; this is the client, not a server we run)
-  redis
-  # from pulumi's own tap — the fully-qualified name auto-taps on install
-  "pulumi/tap/esc"
-  ripgrep
-  # Python lint, run by the dotfiles pre-commit hook and tests/static-checks.sh
-  ruff
-  scdoc
-  shellcheck
-  # Ad-hoc socket/port relays (e.g. a short-lived LAN relay of a local Unix
-  # socket). Not for anything long-running or unattended.
-  socat
-  stow
-  telnet
-  # tldr client. The `tldr` formula is gone from homebrew-core; tlrc (the
-  # official Rust client) installs the same `tldr` command. See the stale-keg
-  # removal before `brew install` below.
-  tlrc
-  tmux
-  # NOT "tofu" — that name resolves to a cask for Tofu.app, an e-reader, which
-  # is what this list silently installed for months while `tf` stayed broken
-  opentofu
-  tree
-  webp
-  websocat
-  wget
-  wireguard-tools
-  worktrunk
-  yq
-  zoxide
+    asciinema
+    awscli
+    bash
+    bat
+    btop
+    # Cloud SQL Auth Proxy: IAM-authenticated, read-only checks against
+    # exxo-platform-pg (e.g. billing ledger role/migration state) without
+    # authorised networks.
+    cloud-sql-proxy
+    colordiff
+    composer
+    # macOS ships no timeout(1)/nproc/shuf, so Linux-written scripts and agent
+    # tooling die with exit 127 rather than timing out. coreutils g-prefixes only
+    # the names that would collide (gls, gdate, ...) and links everything else
+    # under its normal name, so installing it is the whole fix. Deliberately no
+    # libexec/gnubin on PATH — that swaps ls/cp/date/sed shell-wide.
+    coreutils
+    crane
+    ctop
+    diff-so-fancy
+    docker-compose
+    # Open XML SDK validation/editing of Office files (exxo-common office-files
+    # skill). pinned: its xlsxtool targets net10.0 and runs through plain
+    # `dotnet`; the unversioned formula moved to 11, whose host cannot see a 10
+    # runtime in another keg, so xlsx-check.sh failed to launch. Linked below.
+    "dotnet@10"
+    fd
+    fish
+    fzf
+    # Homebrew git ahead of Apple's /usr/bin/git on PATH: minimum supported git
+    # is 2.54 (config-based hooks, `hook.<name>.*`); Apple Git lags behind.
+    git
+    gh
+    glab
+    glances
+    # markdown rendering in the terminal: glow for prose, mdcat for table-heavy
+    # docs (see the `md` fish function in src/.config/fish/common.fish)
+    glow
+    # canonical name; "gpg" is an old alias for the same formula
+    gnupg
+    # Go toolchain — Exxo platform infra (Cloud Run functions under exxo-infra/functions/)
+    go
+    # Go language server — completes the TS/Go/Rust LSP trio (typescript-language-server
+    # lives in pnpm-globals, rust-analyzer is a rustup component in setup-macbook)
+    gopls
+    gradle
+    helm
+    htop
+    httpie
+    jq
+    just
+    k9s
+    lazydocker
+    lazygit
+    # psql for the Cloud SQL proxy checks above. Keg-only: run it as
+    # /opt/homebrew/opt/libpq/bin/psql rather than linking over anything.
+    libpq
+    lsd
+    mdcat
+    # Node version manager (replaced nvm). Node installs at a stable path,
+    # ~/.local/share/mise/installs/node/24, that IntelliJ's interpreter config and
+    # launchd can point at; fnm's per-shell multishell symlinks could not offer
+    # that. Config: src/.config/mise/config.toml.
+    mise
+    mysql-client
+    ncdu
+    fastfetch
+    neovim
+    pandoc
+    # pinned: h2gc-legacy requires 8.3. Must be linked AFTER composer, which pulls
+    # in the unversioned php formula as a dependency and auto-links it on top.
+    "php@8.3"
+    pipx
+    pmd
+    pnpm
+    # PowerShell 7 (pwsh) — host for the ExchangeOnlineManagement module (scripts/pwsh-modules)
+    powershell
+    # pdftoppm for rasterising PDF pages — Claude Code needs it to visually
+    # inspect PDFs (e.g. verifying generated Exxo report renders)
+    poppler
+    # pinned interpreter for the gcloud CLI (see scripts/gcloud-setup) and the
+    # pipx venvs (see scripts/pipx-packages); Python 3.14 breaks gcloud storage
+    # with ssl.PROTOCOL_TLSv1 and ansible-core does not run on 3.15. Keeping it
+    # listed stops a cleanup from removing the interpreter under those venvs.
+    "python@3.12"
+    # from pulumi's own tap (its homebrew/core formula conflicts with the tap one
+    # and brew refuses to upgrade across taps)
+    "pulumi/tap/pulumi"
+    # redis-cli for inspecting the local secret cache (the cache itself runs as
+    # a container; this is the client, not a server we run)
+    redis
+    # from pulumi's own tap — the fully-qualified name auto-taps on install
+    "pulumi/tap/esc"
+    ripgrep
+    # Python lint, run by the dotfiles pre-commit hook and tests/static-checks.sh
+    ruff
+    scdoc
+    shellcheck
+    # Ad-hoc socket/port relays (e.g. a short-lived LAN relay of a local Unix
+    # socket). Not for anything long-running or unattended.
+    socat
+    stow
+    telnet
+    # tldr client. The `tldr` formula is gone from homebrew-core; tlrc (the
+    # official Rust client) installs the same `tldr` command. See the stale-keg
+    # removal before `brew install` below.
+    tlrc
+    tmux
+    # NOT "tofu" — that name resolves to a cask for Tofu.app, an e-reader, which
+    # is what this list silently installed for months while `tf` stayed broken
+    opentofu
+    tree
+    webp
+    websocat
+    wget
+    wireguard-tools
+    worktrunk
+    yq
+    zoxide
 )
 
 # Path to the timestamp file
@@ -127,66 +127,66 @@ timestamp_file="/tmp/brew_update_timestamp"
 
 # Function to check if brew update is needed
 function should_update_brew {
-  if [[ -f "$timestamp_file" ]]; then
-    last_update=$(cat "$timestamp_file")
-    current_time=$(date +%s)
-    time_diff=$((current_time - last_update))
-    if [[ $time_diff -lt 1200 ]]; then
-      echo "Brew update was run less than 20 minutes ago. Skipping update."
-      return 1
+    if [[ -f "$timestamp_file" ]]; then
+        last_update=$(cat "$timestamp_file")
+        current_time=$(date +%s)
+        time_diff=$((current_time - last_update))
+        if [[ $time_diff -lt 1200 ]]; then
+            echo "Brew update was run less than 20 minutes ago. Skipping update."
+            return 1
+        fi
     fi
-  fi
-  return 0
+    return 0
 }
 
 # Check if brew update is needed
 if should_update_brew; then
-  echo "Running brew update..."
-  brew update -q && brew upgrade
-  date +%s > "$timestamp_file"
+    echo "Running brew update..."
+    brew update -q && brew upgrade
+    date +%s >"$timestamp_file"
 fi
 
 # GUI apps and SDKs shipped as casks. Alacritty is deliberately absent — its
 # cask is deprecated/unnotarized, so setup-macbook builds it from source.
 # Format: "cask" or "cask:Bundle Name.app" when it installs an /Applications app.
 brewCasks=(
-  "1password-cli"
-  # Anthropic's `ant` CLI (a cask in Anthropic's own tap; the fully-qualified
-  # name auto-taps on install) — manages organisation resources (workspaces,
-  # service accounts, federation rules); the admin sign-in that applies
-  # exxo-infra's anthropic-iam stack runs through it. Not Apache Ant.
-  "anthropics/tap/ant"
-  # Microsoft dev tunnels CLI — stable per-developer tunnel URLs for cloud→local
-  # callbacks (Cloud Tasks etc.); the exxo-ops dev-tunnels skill drives it.
-  "devtunnel"
-  # display connection management for the shared Dell U4025QW — drops the
-  # phantom TB display when the monitor switches to the other machine; see
-  # homelab docs/workstation/desk-topology.md (connection mgmt is a Pro feature)
-  "betterdisplay:BetterDisplay.app"
-  "firefox:Firefox.app"
-  "gcloud-cli"
-  # dropdown/quick terminal only — Alacritty stays the daily driver. Ghostty is
-  # the one of the two with a native quick-terminal, and keeping it off the
-  # long-lived sessions sidesteps its known port-leak crash on multi-day uptime.
-  # Themes are generated from the Alacritty ones by scripts/gen-ghostty-themes.
-  "ghostty:Ghostty.app"
-  "iterm2:iTerm.app"
-  # headless docx/report rendering verification (soffice --convert-to pdf)
-  "libreoffice:LibreOffice.app"
-  # reverses scroll direction for non-Logitech mice only (config in
-  # src/.config/linearmouse); Logi Options+ keeps owning the MX mice — see
-  # docs/adr/2026-08-17-per-device-scroll-direction.md
-  "linearmouse:LinearMouse.app"
-  # the Docker engine on macOS (both machines) — replaces Docker Desktop, which
-  # must not be installed alongside: it owns /var/run/docker.sock and the
-  # /usr/local/bin/docker* symlinks, and its "desktop" credsStore helper
-  # disappears with it (~/.docker/config.json uses "osxkeychain", which
-  # OrbStack ships). OrbStack provides the CLI, compose and buildx plugins.
-  "orbstack:OrbStack.app"
-  # code editor; the cask also links the `code` CLI onto PATH. It self-updates
-  # (the cask is auto_updates, so `brew upgrade` skips it). Config and extensions
-  # are applied by scripts/vscode-config from files/vscode/.
-  "visual-studio-code:Visual Studio Code.app"
+    "1password-cli"
+    # Anthropic's `ant` CLI (a cask in Anthropic's own tap; the fully-qualified
+    # name auto-taps on install) — manages organisation resources (workspaces,
+    # service accounts, federation rules); the admin sign-in that applies
+    # exxo-infra's anthropic-iam stack runs through it. Not Apache Ant.
+    "anthropics/tap/ant"
+    # Microsoft dev tunnels CLI — stable per-developer tunnel URLs for cloud→local
+    # callbacks (Cloud Tasks etc.); the exxo-ops dev-tunnels skill drives it.
+    "devtunnel"
+    # display connection management for the shared Dell U4025QW — drops the
+    # phantom TB display when the monitor switches to the other machine; see
+    # homelab docs/workstation/desk-topology.md (connection mgmt is a Pro feature)
+    "betterdisplay:BetterDisplay.app"
+    "firefox:Firefox.app"
+    "gcloud-cli"
+    # dropdown/quick terminal only — Alacritty stays the daily driver. Ghostty is
+    # the one of the two with a native quick-terminal, and keeping it off the
+    # long-lived sessions sidesteps its known port-leak crash on multi-day uptime.
+    # Themes are generated from the Alacritty ones by scripts/gen-ghostty-themes.
+    "ghostty:Ghostty.app"
+    "iterm2:iTerm.app"
+    # headless docx/report rendering verification (soffice --convert-to pdf)
+    "libreoffice:LibreOffice.app"
+    # reverses scroll direction for non-Logitech mice only (config in
+    # src/.config/linearmouse); Logi Options+ keeps owning the MX mice — see
+    # docs/adr/2026-08-17-per-device-scroll-direction.md
+    "linearmouse:LinearMouse.app"
+    # the Docker engine on macOS (both machines) — replaces Docker Desktop, which
+    # must not be installed alongside: it owns /var/run/docker.sock and the
+    # /usr/local/bin/docker* symlinks, and its "desktop" credsStore helper
+    # disappears with it (~/.docker/config.json uses "osxkeychain", which
+    # OrbStack ships). OrbStack provides the CLI, compose and buildx plugins.
+    "orbstack:OrbStack.app"
+    # code editor; the cask also links the `code` CLI onto PATH. It self-updates
+    # (the cask is auto_updates, so `brew upgrade` skips it). Config and extensions
+    # are applied by scripts/vscode-config from files/vscode/.
+    "visual-studio-code:Visual Studio Code.app"
 )
 
 # A machine that installed the retired `tldr` formula keeps its keg, and brew
@@ -194,7 +194,7 @@ brewCasks=(
 # .../Cellar/tldr", skipping every formula after it. Drop the stale keg first
 # (it also owns the `tldr` link that tlrc needs). Idempotent: no-op once gone.
 if [[ -d "$(brew --cellar)/tldr" ]]; then
-  brew uninstall --force tldr
+    brew uninstall --force tldr
 fi
 
 # homebrew dependencies
@@ -207,7 +207,7 @@ brew install $brewDeps
 # `node@24` once sat next to nvm's 24 as a second runtime). Idempotent: no-op
 # once removed. Uninstall fails loudly if something still depends on one.
 for f in $(brew list --formula -1 | grep -E '^node(@[0-9]+)?$'); do
-  brew uninstall "$f"
+    brew uninstall "$f"
 done
 
 # composer pulls in the unversioned php formula and auto-links it, silently
@@ -218,7 +218,7 @@ brew link "php@8.3" --force --overwrite
 # machine that still has the unversioned formula (11) from before the pin keeps
 # it installed but unlinked, so the pinned version wins.
 if brew list --formula -1 | grep -qx dotnet; then
-  brew unlink dotnet
+    brew unlink dotnet
 fi
 brew link "dotnet@10" --force --overwrite
 
@@ -230,15 +230,15 @@ brew link "dotnet@10" --force --overwrite
 # bundle and would discard a non-default install, so that stays manual:
 #   brew install --cask --force <cask>
 for entry in $brewCasks; do
-  cask="${entry%%:*}"
-  bundle="${entry#*:}"
-  [[ "$bundle" == "$entry" ]] && bundle=""
+    cask="${entry%%:*}"
+    bundle="${entry#*:}"
+    [[ "$bundle" == "$entry" ]] && bundle=""
 
-  if brew list --cask "$cask" &>/dev/null; then
-    echo "$cask: already installed"
-  elif [[ -n "$bundle" && -d "/Applications/$bundle" ]]; then
-    echo "$cask: $bundle present but not homebrew-managed — leaving as is"
-  else
-    brew install --cask "$cask"
-  fi
+    if brew list --cask "$cask" &>/dev/null; then
+        echo "$cask: already installed"
+    elif [[ -n "$bundle" && -d "/Applications/$bundle" ]]; then
+        echo "$cask: $bundle present but not homebrew-managed — leaving as is"
+    else
+        brew install --cask "$cask"
+    fi
 done

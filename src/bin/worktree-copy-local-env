@@ -39,7 +39,9 @@
 set -u
 
 dry=0
-if [ "${1:-}" = -n ]; then dry=1; shift; fi
+if [ "${1:-}" = -n ]; then
+    dry=1; shift
+fi
 if [ $# -lt 1 ] || [ $# -gt 2 ]; then
     echo "usage: worktree-copy-local-env [-n] <worktree> [<source-checkout>]" >&2
     exit 2
@@ -47,14 +49,20 @@ fi
 
 warn() { echo "worktree-copy-local-env: warning: $*" >&2; }
 
-dest="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || { warn "not a git worktree: $1"; exit 0; }
+dest="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || {
+    warn "not a git worktree: $1"; exit 0
+}
 if [ $# -eq 2 ]; then
-    src="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || { warn "not a git checkout: $2"; exit 0; }
+    src="$(git -C "$2" rev-parse --show-toplevel 2>/dev/null)" || {
+        warn "not a git checkout: $2"; exit 0
+    }
 else
     # First entry of `git worktree list` is the primary (main) worktree.
     src="$(git -C "$dest" worktree list --porcelain | sed -n '1s/^worktree //p')"
 fi
-[ -d "$src" ] || { warn "source checkout not found: ${src:-<empty>}"; exit 0; }
+[ -d "$src" ] || {
+    warn "source checkout not found: ${src:-<empty>}"; exit 0
+}
 [ "$src" = "$dest" ] && exit 0
 
 # The source's ignored, untracked files, NUL-separated so odd names survive.
@@ -65,13 +73,13 @@ fi
 # exact name rules (and the exclusions) are still applied below.
 while IFS= read -r -d '' rel; do
     case "$rel" in
-        .claude/*|*/.claude/*|node_modules/*|*/node_modules/*|.git/*|*/.git/*|target/*|*/target/*|dist/*|*/dist/*|build/*|*/build/*|.next/*|*/.next/*|vendor/*|*/vendor/*|.venv/*|*/.venv/*) continue ;;
+        .claude/* | */.claude/* | node_modules/* | */node_modules/* | .git/* | */.git/* | target/* | */target/* | dist/* | */dist/* | build/* | */build/* | .next/* | */.next/* | vendor/* | */vendor/* | .venv/* | */.venv/*) continue ;;
     esac
     base="${rel##*/}"
     case "$base" in
-        .env|.env.*.local|agent.env|.envrc) ;;
-        .env.*.*|*.local.*.*) continue ;;
-        .env.*|*.local.*) ;;
+        .env | .env.*.local | agent.env | .envrc) ;;
+        .env.*.* | *.local.*.*) continue ;;
+        .env.* | *.local.*) ;;
         *) continue ;;
     esac
     f="$src/$rel"
@@ -85,7 +93,9 @@ while IFS= read -r -d '' rel; do
     fi
     git -C "$src" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1 && continue
     if [ "$dry" -eq 0 ]; then
-        mkdir -p "$dest/$d" && cp -p "$f" "$dest/$rel" || { warn "could not copy $rel"; continue; }
+        mkdir -p "$dest/$d" && cp -p "$f" "$dest/$rel" || {
+            warn "could not copy $rel"; continue
+        }
         echo "worktree-copy-local-env: copied $rel"
     else
         echo "worktree-copy-local-env: would copy $rel"

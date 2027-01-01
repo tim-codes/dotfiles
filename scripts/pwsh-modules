@@ -9,17 +9,17 @@
 set -e
 
 psModules=(
-  # Exchange Online admin (e.g. RBAC for Applications)
-  ExchangeOnlineManagement
+    # Exchange Online admin (e.g. RBAC for Applications)
+    ExchangeOnlineManagement
 )
 
 if ! command -v pwsh >/dev/null; then
-  echo "pwsh-modules: pwsh not installed (brew-update installs the powershell formula), skipping"
-  exit 0
+    echo "pwsh-modules: pwsh not installed (brew-update installs the powershell formula), skipping"
+    exit 0
 fi
 
 for module in $psModules; do
-  PWSH_MODULE="$module" pwsh -NoProfile -NonInteractive -Command '
+    PWSH_MODULE="$module" pwsh -NoProfile -NonInteractive -Command '
     $ErrorActionPreference = "Stop"
     $name = $env:PWSH_MODULE
     if (Get-Module -ListAvailable -Name $name) {

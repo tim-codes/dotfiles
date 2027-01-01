@@ -34,8 +34,8 @@ export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$PATH"
 # Clear the started guard too: tmux-home holds auto/pinned sidebars while a
 # restore is started but not done, so leaving it set would hold them forever.
 if [ -e "$HOME/tmux_no_auto_restore" ]; then
-  tmux set-option -gu @home_restore_started
-  exit 0
+    tmux set-option -gu @home_restore_started
+    exit 0
 fi
 
 # give tmux some time to start and source all the plugins (continuum's delay)
@@ -43,23 +43,23 @@ sleep 1
 
 restore_script="$(tmux show-option -gqv @resurrect-restore-script-path)"
 if [ -z "$restore_script" ] || [ ! -x "$restore_script" ]; then
-  tmux set-option -gu @home_restore_started
-  exit 0
+    tmux set-option -gu @home_restore_started
+    exit 0
 fi
 
 # Resurrect's own resolution (scripts/helpers.sh): @resurrect-dir with ~,
 # $HOME and $HOSTNAME expanded, else ~/.tmux/resurrect if it exists, else
 # $XDG_DATA_HOME/tmux/resurrect.
 if [ -d "$HOME/.tmux/resurrect" ]; then
-  dir="$HOME/.tmux/resurrect"
+    dir="$HOME/.tmux/resurrect"
 else
-  dir="${XDG_DATA_HOME:-$HOME/.local/share}/tmux/resurrect"
+    dir="${XDG_DATA_HOME:-$HOME/.local/share}/tmux/resurrect"
 fi
 opt="$(tmux show-option -gqv @resurrect-dir)"
 [ -n "$opt" ] && dir="$(echo "$opt" | sed "s,\$HOME,$HOME,g; s,\$HOSTNAME,$(hostname),g; s,\~,$HOME,g")"
 
 if [ -f "$dir/last" ]; then
-  "$restore_script"
+    "$restore_script"
 else
-  tmux set-option -g @home_restore_done 1
+    tmux set-option -g @home_restore_done 1
 fi

@@ -22,8 +22,8 @@
 set -euo pipefail
 
 if [[ "$(uname)" != "Darwin" ]]; then
-  echo "ghostty-fit: macOS only (moves the window via System Events)" >&2
-  exit 1
+    echo "ghostty-fit: macOS only (moves the window via System Events)" >&2
+    exit 1
 fi
 
 gutter="${1:-48}"

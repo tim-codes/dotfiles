@@ -11,7 +11,7 @@ if [ -n "$p_id" ]; then
 
     if [[ $window_state == *"_NET_WM_STATE_FOCUSED"* ]]; then
         # Alacritty is focused, minimize it
-	xdotool getactivewindow windowminimize
+        xdotool getactivewindow windowminimize
     else
         # Alacritty is not focused, focus it
         wmctrl -i -a "$window_id"

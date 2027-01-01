@@ -9,22 +9,29 @@ set -uo pipefail
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-REPO="$T/repo"; FAKE="$T/home"
+REPO="$T/repo"
+FAKE="$T/home"
 mkdir -p "$REPO/scripts" "$REPO/files" "$FAKE"
 cp "$SRC_REPO/scripts/claude-sync" "$REPO/scripts/"
 cp -R "$SRC_REPO/files/claude" "$REPO/files/"
 for c in personal reserve exxo exxo-personal exxo-openrouter; do mkdir -p "$FAKE/.claude-$c"; done
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi
+}
 sync() { HOME="$FAKE" "$REPO/scripts/claude-sync" "$@"; }
 
 SECRET_RULE='WebFetch(domain:sentinel-do-not-print.example)'
 printf '{"permissions":{"allow":["%s","Bash(x:*)"],"deny":["Bash(y:*)"]},"other":"sentinel-other"}\n' \
-    "$SECRET_RULE" > "$FAKE/.claude-exxo/settings.local.json"
-printf '{"permissions":{"allow":["WebSearch"]}}\n' > "$FAKE/.claude-personal/settings.local.json"
+    "$SECRET_RULE" >"$FAKE/.claude-exxo/settings.local.json"
+printf '{"permissions":{"allow":["WebSearch"]}}\n' >"$FAKE/.claude-personal/settings.local.json"
 cp "$FAKE/.claude-exxo/settings.local.json" "$T/exxo.orig"
 
 out="$(sync --diff 2>&1)"
@@ -38,7 +45,10 @@ check "diff: reserve (no file) reports nothing" \
     bash -c '[ "$(grep -c "settings.local.json: present" <<<"$1")" = 2 ]' _ "$out"
 check "diff changed nothing" cmp -s "$FAKE/.claude-exxo/settings.local.json" "$T/exxo.orig"
 
-sync >"$T/apply.log" 2>&1 || { bad "apply exited non-zero"; cat "$T/apply.log"; }
+sync >"$T/apply.log" 2>&1 || {
+    bad "apply exited non-zero"
+    cat "$T/apply.log"
+}
 for c in personal exxo; do
     check "$c settings.local.json removed" test ! -e "$FAKE/.claude-$c/settings.local.json"
     check "$c backup written" bash -c 'ls "$1"/settings.local.json.bak-* >/dev/null' _ "$FAKE/.claude-$c"

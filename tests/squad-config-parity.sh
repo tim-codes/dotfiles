@@ -12,13 +12,22 @@ SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CFG="$SRC_REPO/src/.config/squad/config.toml"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@"; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@"; then ok "$d"; else bad "$d"; fi
+}
 
 prov() { yq -p toml -oy ".accounts[] | select(.name == \"$1\") | .provides | sort | join(\" \")" "$CFG"; }
 
-p="$(prov personal)"; r="$(prov reserve)"; e="$(prov exxo)"; o="$(prov openrouter)"
+p="$(prov personal)"
+r="$(prov reserve)"
+e="$(prov exxo)"
+o="$(prov openrouter)"
 check "personal provides something" test -n "$p"
 check "reserve provides the same as personal" test "$r" = "$p"
 check "exxo provides the same as personal" test "$e" = "$p"

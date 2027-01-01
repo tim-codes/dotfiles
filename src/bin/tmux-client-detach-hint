@@ -16,7 +16,9 @@
 pid="$1"
 while [ -n "$pid" ] && [ "$pid" -gt 1 ] 2>/dev/null; do
     case "$(ps -o comm= -p "$pid" 2>/dev/null)" in
-        *sshd*) printf ' tm2 detach: (C-a d)\n'; exit 0 ;;
+        *sshd*)
+            printf ' tm2 detach: (C-a d)\n'; exit 0
+            ;;
     esac
     pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
 done

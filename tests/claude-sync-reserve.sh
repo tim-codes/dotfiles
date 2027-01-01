@@ -11,7 +11,8 @@ set -uo pipefail
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-REPO="$T/repo"; FAKE="$T/home"
+REPO="$T/repo"
+FAKE="$T/home"
 mkdir -p "$REPO/scripts" "$REPO/files" "$FAKE"
 cp "$SRC_REPO/scripts/claude-sync" "$REPO/scripts/"
 cp -R "$SRC_REPO/files/claude" "$REPO/files/"
@@ -19,9 +20,15 @@ for c in personal reserve exxo exxo-personal exxo-openrouter; do mkdir -p "$FAKE
 F="$REPO/files/claude"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi
+}
 sync() { HOME="$FAKE" "$REPO/scripts/claude-sync" "$@"; }
 
 # --- diff names the whole-dir link for reserve and is read-only ---
@@ -31,8 +38,12 @@ check "diff is read-only (no reserve agents/skills)" \
     test ! -e "$FAKE/.claude-reserve/agents" -a ! -e "$FAKE/.claude-reserve/skills"
 
 # --- apply ---
-sync >"$T/apply.log" 2>&1 || { bad "apply exited non-zero"; cat "$T/apply.log"; }
-R="$FAKE/.claude-reserve"; P="$FAKE/.claude-personal"
+sync >"$T/apply.log" 2>&1 || {
+    bad "apply exited non-zero"
+    cat "$T/apply.log"
+}
+R="$FAKE/.claude-reserve"
+P="$FAKE/.claude-personal"
 
 check "reserve settings.json equals personal's" cmp -s "$R/settings.json" "$P/settings.json"
 check "reserve settings carry the exxo marketplace, exxo-common and exxo-mantine" \

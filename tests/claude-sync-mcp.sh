@@ -12,16 +12,23 @@ set -uo pipefail
 SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-REPO="$T/repo"; FAKE="$T/home"
+REPO="$T/repo"
+FAKE="$T/home"
 mkdir -p "$REPO/scripts" "$REPO/files" "$FAKE"
 cp "$SRC_REPO/scripts/claude-sync" "$REPO/scripts/"
 cp -R "$SRC_REPO/files/claude" "$REPO/files/"
 for c in personal reserve exxo exxo-personal; do mkdir -p "$FAKE/.claude-$c"; done
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
-check() { local d="$1"; shift; if "$@" >/dev/null; then ok "$d"; else bad "$d"; fi; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
+check() {
+    local d="$1"; shift
+    if "$@" >/dev/null; then ok "$d"; else bad "$d"; fi
+}
 
 HOME="$FAKE" "$REPO/scripts/claude-sync" >/dev/null 2>&1
 for c in personal reserve exxo exxo-personal; do
@@ -62,18 +69,20 @@ JSON
 }
 seed "$P/.claude-personal/.claude.json"
 seed "$P/.claude-exxo-openrouter/.claude.json"
-or_before="$(cksum < "$P/.claude-exxo-openrouter/.claude.json")"
+or_before="$(cksum <"$P/.claude-exxo-openrouter/.claude.json")"
 psync() { HOME="$P" "$REPO/scripts/claude-sync" "$@"; }
 
-out="$(psync --check 2>&1)"; rc=$?
+out="$(psync --check 2>&1)"
+rc=$?
 check "--check exits 1 before sync" test "$rc" -eq 1
 check "--check names the disabled managed server" grep -q 'disabled per project: playwright (in 1 project(s))' <<<"$out"
 check "--check reports missing managed servers" grep -q 'mcpServers: drift: .*(missing)' <<<"$out"
 check "--check prints no value from the file" bash -c '! grep -q SECRETLEAK <<<"$1"' _ "$out"
 check "--check leaves out exxo-openrouter" bash -c '! grep -q "claude-exxo-openrouter" <<<"$1"' _ "$out"
-check "--check changes nothing" test "$(cksum < "$P/.claude-exxo-openrouter/.claude.json")" = "$or_before"
+check "--check changes nothing" test "$(cksum <"$P/.claude-exxo-openrouter/.claude.json")" = "$or_before"
 
-out="$(psync 2>&1)"; rc=$?
+out="$(psync 2>&1)"
+rc=$?
 check "sync exits 0" test "$rc" -eq 0
 L="$P/.claude-personal/.claude.json"
 check "managed playwright flag reset" \
@@ -99,7 +108,8 @@ check "exxo-openrouter disabled flags untouched" \
     jq -e '.projects["/SECRETLEAK/project-a"].disabledMcpServers == ["playwright", "Foo", "claude.ai Slack"]' \
     "$P/.claude-exxo-openrouter/.claude.json"
 
-out="$(psync --check 2>&1)"; rc=$?
+out="$(psync --check 2>&1)"
+rc=$?
 check "--check exits 0 after sync" test "$rc" -eq 0
 check "--check prints no value after sync" bash -c '! grep -q SECRETLEAK <<<"$1"' _ "$out"
 

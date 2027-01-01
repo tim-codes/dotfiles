@@ -16,8 +16,11 @@ export GAIA_GUARD_LOG="$T/log/guard.jsonl"
 mkdir -p "$HOME"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
 
 g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
 
@@ -73,7 +76,9 @@ expect() {
     if [ "$got" = "$want" ]; then ok "$want [$key] $shown"; else bad "want $want, got $got [$key] $shown"; fi
 }
 
-[ -x "$GUARD" ] || { bad "guard missing or not executable: $GUARD"; exit 1; }
+[ -x "$GUARD" ] || {
+    bad "guard missing or not executable: $GUARD"; exit 1
+}
 
 # --- BLOCK -----------------------------------------------------------------
 while IFS='|' read -r key cmd; do
@@ -531,7 +536,10 @@ run_guard "$T/job-clone" "git status" >/dev/null
 if [ "$(lines)" = 0 ]; then ok "non-push allow writes no log line"; else bad "non-push allow wrote a log line"; fi
 
 # Default location and modes: ~/.local/state/claude-openrouter/guard.jsonl, dir 0700, file 0600.
-( unset GAIA_GUARD_LOG; run_guard "$T/job-clone" "gh pr merge 1" >/dev/null )
+(
+    unset GAIA_GUARD_LOG
+    run_guard "$T/job-clone" "gh pr merge 1" >/dev/null
+)
 DL="$HOME/.local/state/claude-openrouter/guard.jsonl"
 if [ -f "$DL" ] && [ "$(stat -f %Lp "$(dirname "$DL")")" = 700 ] && [ "$(stat -f %Lp "$DL")" = 600 ]; then
     ok "default log path with dir 0700 / file 0600"
@@ -540,17 +548,24 @@ else
 fi
 
 # unwritable_log_still_blocks
-mkdir -p "$T/ro"; chmod 500 "$T/ro"
+mkdir -p "$T/ro"
+chmod 500 "$T/ro"
 got="$(GAIA_GUARD_LOG="$T/ro/sub/guard.jsonl" run_guard "$T/job-clone" "gh pr merge 1")"
 chmod 700 "$T/ro"
 if [ "$got" = deny ]; then ok "unwritable_log_still_blocks"; else bad "unwritable_log_still_blocks: got $got"; fi
 
 # I3: a FIFO at the log path must not hang the hook (a hook timeout fails open).
-rm -f "$L"; mkfifo "$L"
-( run_guard "$T/job-clone" "gh pr merge 1" >"$T/fifo.out" ) & pid=$!
-for _ in $(seq 1 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+rm -f "$L"
+mkfifo "$L"
+(run_guard "$T/job-clone" "gh pr merge 1" >"$T/fifo.out") &
+pid=$!
+for _ in $(seq 1 50); do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+done
 if kill -0 "$pid" 2>/dev/null; then
-    kill "$pid" 2>/dev/null; pkill -f claude-openrouter-guard 2>/dev/null
+    kill "$pid" 2>/dev/null
+    pkill -f claude-openrouter-guard 2>/dev/null
     bad "fifo_log_path_still_blocks: guard hung on a FIFO log path"
 elif [ "$(cat "$T/fifo.out")" = deny ]; then
     ok "fifo_log_path_still_blocks"
@@ -561,7 +576,8 @@ rm -f "$L"
 
 # M1: malformed tool_input on a Bash call fails closed.
 for ti in '"gh pr merge 1"' '["gh pr merge 1"]' '{"command":["git","push","origin","main"]}' 'null'; do
-    out="$(printf '{"tool_name":"Bash","cwd":"%s","tool_input":%s}' "$T/job-clone" "$ti" | "$GUARD" 2>/dev/null)"; rc=$?
+    out="$(printf '{"tool_name":"Bash","cwd":"%s","tool_input":%s}' "$T/job-clone" "$ti" | "$GUARD" 2>/dev/null)"
+    rc=$?
     if [ "$rc" = 0 ] && jq -e '.hookSpecificOutput.permissionDecision == "deny"' <<<"$out" >/dev/null 2>&1; then
         ok "malformed tool_input denied: $ti"
     else

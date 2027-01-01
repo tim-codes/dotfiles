@@ -19,8 +19,11 @@ export HOME="$T/home" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$HOME" "$T/bin"
 
 fail=0
-ok()  { printf 'ok:   %s\n' "$*"; }
-bad() { printf 'FAIL: %s\n' "$*"; fail=1; }
+ok() { printf 'ok:   %s\n' "$*"; }
+bad() {
+    printf 'FAIL: %s\n' "$*"
+    fail=1
+}
 
 g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
 
@@ -105,19 +108,23 @@ run_guard() {
         '{session_id:"s", cwd:$d, hook_event_name:"PreToolUse", tool_name:$t, tool_input:{command:$c}}' \
         | "$GUARD" 2>"$T/stderr")"
     printf '%s' "$out" >"$T/last"
-    if [ -z "$out" ]; then echo silent
-    else jq -r '.hookSpecificOutput | .permissionDecision // (if .additionalContext then "note" else "invalid" end)' <<<"$out" 2>/dev/null || echo invalid
+    if [ -z "$out" ]; then
+        echo silent
+    else
+        jq -r '.hookSpecificOutput | .permissionDecision // (if .additionalContext then "note" else "invalid" end)' <<<"$out" 2>/dev/null || echo invalid
     fi
     [ "$(jq -r '.hookSpecificOutput.permissionDecision // ""' <<<"$out" 2>/dev/null)" = ask ] && echo ask >>"$T/asks"
 }
 expect() { # <want> <cwd> <command> [description]
     : >"$FAKE_GH_LOG"
-    local got; got="$(run_guard "$2" "$3")"
+    local got
+    got="$(run_guard "$2" "$3")"
     if [ "$got" = "$1" ]; then ok "${4:-$3} -> $1"; else bad "${4:-$3}: want $1, got $got ($(cat "$T/last"))"; fi
 }
 gh_calls() { [ -s "$FAKE_GH_LOG" ] && wc -l <"$FAKE_GH_LOG" | tr -d ' ' || echo 0; }
 
-R="$T/repo"; G="$T/gaia-repo"
+R="$T/repo"
+G="$T/gaia-repo"
 
 echo "# deny: gaia/* refs"
 expect deny "$R" 'gh pr create --base gaia/trunk-x --title t --body b'
@@ -136,7 +143,8 @@ expect deny "$R" "cd $G && git push origin HEAD" 'push HEAD after cd onto a gaia
 expect deny "$R" 'git status && gh pr create --base gaia/t' 'second command of a list'
 expect deny "$R" 'FOO=1 agent/run -- gh pr create --base gaia/t' 'behind env and agent/run'
 expect deny "$R" 'gh pr create --title "x" --base gaia/t | cat'
-: >"$FAKE_GH_LOG"; run_guard "$R" 'gh pr create --base gaia/t' >/dev/null
+: >"$FAKE_GH_LOG"
+run_guard "$R" 'gh pr create --base gaia/t' >/dev/null
 reason="$(jq -r '.hookSpecificOutput.permissionDecisionReason' "$T/last")"
 case "$reason" in *"gaia/* belongs to Gaia"*"role: orchestrator"*branches-and-prs.md*) ok "deny reason names the convention" ;; *) bad "deny reason: $reason" ;; esac
 [ "$(gh_calls)" = 0 ] && ok "deny makes no gh call" || bad "deny made gh calls: $(cat "$FAKE_GH_LOG")"
@@ -146,10 +154,11 @@ expect deny "$R" 'gh pr create --base main --title t --body b'
 reason="$(jq -r '.hookSpecificOutput.permissionDecisionReason' "$T/last")"
 case "$reason" in
     *"2 open PRs against \`main\` in acme/widgets"*'#11 "Fix the widget" (claude/widget-fix)'*'#12 "Docs pass" (claude/docs)'*"src/app.py (#11)"*"do not ask the operator"*"Separate-PR: <one-sentence reason>"*)
-        ok "deny lists the PRs, the overlap and the agent's two options" ;;
+        ok "deny lists the PRs, the overlap and the agent's two options"
+        ;;
     *) bad "deny reason: $reason" ;;
 esac
-case "$reason" in *'#13'*|*'#14'*|*'#15'*) bad "deny lists a non-claude, same-head or other-base PR: $reason" ;; *) ok "deny leaves out non-claude/*, same-head and other-base PRs" ;; esac
+case "$reason" in *'#13'* | *'#14'* | *'#15'*) bad "deny lists a non-claude, same-head or other-base PR: $reason" ;; *) ok "deny leaves out non-claude/*, same-head and other-base PRs" ;; esac
 [ "$(gh_calls)" = 1 ] && ok "local branch: exactly one gh call (files come with the list)" || bad "gh calls: $(cat "$FAKE_GH_LOG")"
 grep -q -- 'pr list -R acme/widgets --author @me --state open --base main' "$FAKE_GH_LOG" \
     && ok "pr list targets the cwd's repo, base and @me" || bad "pr list args: $(cat "$FAKE_GH_LOG")"
@@ -234,7 +243,8 @@ for t in python3 git jq; do ln -sf "$(command -v "$t")" "$T/nogh/$t"; done
 PATH="$T/nogh:/usr/bin:/bin" expect silent "$R" 'gh pr create --base main --fill' 'gh missing from PATH'
 expect silent "$T" 'gh pr create --base main --fill' 'cwd with no repo and no -R'
 expect silent "$R" 'gh pr create --title "unbalanced' 'unparseable command'
-out="$(printf 'not json' | "$GUARD")"; rc=$?
+out="$(printf 'not json' | "$GUARD")"
+rc=$?
 [ "$rc" = 0 ] && [ -z "$out" ] && ok "invalid stdin -> exit 0, no output" || bad "invalid stdin: rc=$rc out=$out"
 printf '[]\n' >"$T/bad.json"
 FAKE_GH_PRS="$T/bad.json" expect silent "$R" 'gh pr create --base main --fill' 'empty listing'

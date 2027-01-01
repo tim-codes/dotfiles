@@ -66,8 +66,13 @@
 set -euo pipefail
 
 me=worktree-closedown
-usage() { echo "usage: $me [--dry-run] [--landed-via <PR> | --keep-branch] <repo-path> <branch | /abs/worktree-path>" >&2; exit 2; }
-refuse() { echo "$me: REFUSED: $*" >&2; echo "$me: nothing was deleted" >&2; exit 1; }
+usage() {
+    echo "usage: $me [--dry-run] [--landed-via <PR> | --keep-branch] <repo-path> <branch | /abs/worktree-path>" >&2; exit 2
+}
+refuse() {
+    echo "$me: REFUSED: $*" >&2
+    echo "$me: nothing was deleted" >&2; exit 1
+}
 say() { echo "$me: $*"; }
 
 dry=0
@@ -81,28 +86,46 @@ while [ "$#" -gt 0 ]; do
         --dry-run | -n) dry=1 ;;
         --keep-branch) keep=1 ;;
         --landed-via)
-            [ "$#" -gt 0 ] || { echo "$me: --landed-via needs a PR number" >&2; usage; }
+            [ "$#" -gt 0 ] || {
+                echo "$me: --landed-via needs a PR number" >&2
+                usage
+            }
             landed_via="$1"
             shift
             ;;
         --landed-via=*) landed_via="${a#--landed-via=}" ;;
-        -h | --help) sed -n '2,/^set -euo/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;;
-        -*) echo "$me: unknown option: $a" >&2; usage ;;
+        -h | --help)
+            sed -n '2,/^set -euo/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0
+            ;;
+        -*)
+            echo "$me: unknown option: $a" >&2
+            usage
+            ;;
         *) args+=("$a") ;;
     esac
 done
 if [ -n "$landed_via" ]; then
     case "$landed_via" in
-        '' | *[!0-9]*) echo "$me: --landed-via takes a PR number, got '$landed_via'" >&2; usage ;;
+        '' | *[!0-9]*)
+            echo "$me: --landed-via takes a PR number, got '$landed_via'" >&2
+            usage
+            ;;
     esac
 fi
-[ "$keep" -eq 0 ] || [ -z "$landed_via" ] || { echo "$me: --keep-branch and --landed-via cannot be combined" >&2; usage; }
+[ "$keep" -eq 0 ] || [ -z "$landed_via" ] || {
+    echo "$me: --keep-branch and --landed-via cannot be combined" >&2
+    usage
+}
 wtflag="-D"
 [ "$keep" -eq 0 ] || wtflag="--no-delete-branch"
 [ "${#args[@]}" -eq 2 ] || usage
 repo_arg="${args[0]}"
 target="${args[1]}"
-case "$repo_arg" in /*) ;; *) echo "$me: <repo-path> must be absolute: $repo_arg" >&2; usage ;; esac
+case "$repo_arg" in /*) ;; *)
+    echo "$me: <repo-path> must be absolute: $repo_arg" >&2
+    usage
+    ;;
+esac
 [ -d "$repo_arg" ] || refuse "no such directory: $repo_arg"
 
 # The sibling relocation script, from this checkout (scripts/ -> src/bin/), so
@@ -112,8 +135,8 @@ relocate="$(cd "$(dirname "$self")/.." && pwd)/src/bin/worktree-relocate-transcr
 [ -x "$relocate" ] || refuse "cannot find worktree-relocate-transcripts at $relocate"
 
 # --- 1. resolve primary checkout P, worktree W and branch -------------------
-git -C "$repo_arg" rev-parse --git-dir >/dev/null 2>&1 ||
-    refuse "$repo_arg is not inside a git repository"
+git -C "$repo_arg" rev-parse --git-dir >/dev/null 2>&1 \
+    || refuse "$repo_arg is not inside a git repository"
 P="$(git -C "$repo_arg" worktree list --porcelain | sed -n '1s/^worktree //p')"
 [ -n "$P" ] && [ -d "$P" ] || refuse "cannot resolve the primary checkout of $repo_arg"
 
@@ -124,8 +147,14 @@ cur_b=""
 flush() {
     if [ -n "$cur_w" ]; then
         case "$target" in
-            /*) [ "$cur_w" = "$target_real" ] && { W="$cur_w"; wt_branch="$cur_b"; } ;;
-            *) [ "$cur_b" = "$target" ] && { W="$cur_w"; wt_branch="$cur_b"; } ;;
+            /*) [ "$cur_w" = "$target_real" ] && {
+                W="$cur_w"
+                wt_branch="$cur_b"
+            } ;;
+            *) [ "$cur_b" = "$target" ] && {
+                W="$cur_w"
+                wt_branch="$cur_b"
+            } ;;
         esac
     fi
     cur_w=""
@@ -135,13 +164,16 @@ target_real=""
 case "$target" in
     /*)
         [ -d "$target" ] || refuse "no such worktree directory: $target"
-        target_real="$(git -C "$target" rev-parse --show-toplevel 2>/dev/null)" ||
-            refuse "$target is not a git worktree"
+        target_real="$(git -C "$target" rev-parse --show-toplevel 2>/dev/null)" \
+            || refuse "$target is not a git worktree"
         ;;
 esac
 while IFS= read -r line; do
     case "$line" in
-        "worktree "*) flush; cur_w="${line#worktree }" ;;
+        "worktree "*)
+            flush
+            cur_w="${line#worktree }"
+            ;;
         "branch refs/heads/"*) cur_b="${line#branch refs/heads/}" ;;
     esac
 done < <(git -C "$P" worktree list --porcelain)
@@ -156,8 +188,8 @@ delb=1
 case "$W" in / | "$HOME" | "$HOME/") refuse "refusing to treat $W as a worktree" ;; esac
 branch="$wt_branch"
 
-origin_head="$(git -C "$P" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)" ||
-    refuse "refs/remotes/origin/HEAD is not set, so the default branch is unknown (fix with: git -C $P remote set-head origin --auto)"
+origin_head="$(git -C "$P" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)" \
+    || refuse "refs/remotes/origin/HEAD is not set, so the default branch is unknown (fix with: git -C $P remote set-head origin --auto)"
 default="${origin_head#refs/remotes/origin/}"
 [ "$branch" != "$default" ] || refuse "$branch is the default branch"
 say "primary checkout: $P"
@@ -176,21 +208,20 @@ dirty="$(git -C "$W" status --porcelain)" || refuse "git status failed in $W"
 $dirty"
 if [ -f "$W/.gitmodules" ]; then
     sub="$(git -C "$W" submodule foreach --recursive --quiet \
-        'git status --porcelain | sed "s|^|$displaypath: |"; git log --oneline HEAD --branches --not --remotes | sed "s|^|$displaypath: local-only commit |"')" ||
-        refuse "submodule check failed in $W"
+        'git status --porcelain | sed "s|^|$displaypath: |"; git log --oneline HEAD --branches --not --remotes | sed "s|^|$displaypath: local-only commit |"')" \
+        || refuse "submodule check failed in $W"
     [ -z "$sub" ] || refuse "a submodule in $W holds unsaved work:
 $sub"
 fi
 say "ok: worktree and submodules clean"
-
 
 # --- 3. merged ---------------------------------------------------------------
 git -C "$P" fetch --quiet origin || refuse "git fetch origin failed in $P"
 if [ "$detached" -eq 1 ]; then
     tip="$(git -C "$W" rev-parse --verify --quiet "HEAD^{commit}")" || refuse "cannot resolve HEAD in $W"
 else
-    tip="$(git -C "$P" rev-parse --verify --quiet "refs/heads/$branch^{commit}")" ||
-        refuse "local branch $branch not found"
+    tip="$(git -C "$P" rev-parse --verify --quiet "refs/heads/$branch^{commit}")" \
+        || refuse "local branch $branch not found"
 fi
 rm_arg="$branch"
 [ "$detached" -eq 0 ] || rm_arg="$W"
@@ -223,8 +254,8 @@ else
     gh_repo="$(printf '%s\n' "$url" | sed -nE \
         -e 's#^git@github\.com:([^/]+/[^/]+)$#\1#p' \
         -e 's#^(ssh|https)://([^@/]+@)?github\.com/([^/]+/[^/]+)$#\3#p' | sed 's/\.git$//')"
-    [ -n "$gh_repo" ] ||
-        refuse "$branch ($tip) is not in origin/$default, and origin ($url) is not GitHub so a squash merge cannot be checked"
+    [ -n "$gh_repo" ] \
+        || refuse "$branch ($tip) is not in origin/$default, and origin ($url) is not GitHub so a squash merge cannot be checked"
 fi
 if [ -z "$merged_by" ] && [ -n "$landed_via" ]; then
     # The branch's work landed inside another branch's PR (a combined PR,
@@ -236,16 +267,16 @@ if [ -z "$merged_by" ] && [ -n "$landed_via" ]; then
     # result differ from M and refuses. Judged against M, not the moving tip of
     # main, so later work on main cannot fake or hide containment.
     info="$(gh pr view "$landed_via" -R "$gh_repo" --json state,baseRefName,mergeCommit,url \
-        --jq '[.state, .baseRefName, (.mergeCommit.oid // ""), .url] | @tsv')" ||
-        refuse "gh pr view $landed_via -R $gh_repo failed"
+        --jq '[.state, .baseRefName, (.mergeCommit.oid // ""), .url] | @tsv')" \
+        || refuse "gh pr view $landed_via -R $gh_repo failed"
     IFS=$'\t' read -r pr_state pr_base pr_mc pr_url <<<"$info"
     [ "$pr_state" = MERGED ] || refuse "--landed-via: PR #$landed_via in $gh_repo is $pr_state, not MERGED"
     [ "$pr_base" = "$default" ] || refuse "--landed-via: PR #$landed_via merged into $pr_base, not $default"
     [ -n "$pr_mc" ] || refuse "--landed-via: PR #$landed_via has no merge commit"
-    git -C "$P" cat-file -e "$pr_mc^{commit}" 2>/dev/null ||
-        refuse "--landed-via: merge commit $pr_mc of PR #$landed_via is not in the local clone after fetch"
-    git -C "$P" merge-base --is-ancestor "$pr_mc" "refs/remotes/origin/$default" ||
-        refuse "--landed-via: merge commit $pr_mc of PR #$landed_via is not in origin/$default"
+    git -C "$P" cat-file -e "$pr_mc^{commit}" 2>/dev/null \
+        || refuse "--landed-via: merge commit $pr_mc of PR #$landed_via is not in the local clone after fetch"
+    git -C "$P" merge-base --is-ancestor "$pr_mc" "refs/remotes/origin/$default" \
+        || refuse "--landed-via: merge commit $pr_mc of PR #$landed_via is not in origin/$default"
     # Tier 1, exact: merging the branch into M changes nothing.
     mt_rc=0
     mt_out="$(git -C "$P" merge-tree --write-tree "$pr_mc" "$tip" 2>&1)" || mt_rc=$?
@@ -267,8 +298,8 @@ if [ -z "$merged_by" ] && [ -n "$landed_via" ]; then
         #     consumes fragments).
         # Line-set containment ignores order and repeats, so each verdict is
         # printed; any file that fails refuses, with the offending lines.
-        base="$(git -C "$P" merge-base "$tip" "refs/remotes/origin/$default")" ||
-            refuse "--landed-via: no merge-base between $branch and origin/$default"
+        base="$(git -C "$P" merge-base "$tip" "refs/remotes/origin/$default")" \
+            || refuse "--landed-via: no merge-base between $branch and origin/$default"
         mc_changelog=0
         git -C "$P" diff --name-only "$pr_mc^" "$pr_mc" -- CHANGELOG.md | grep -q . && mc_changelog=1
         problems=""
@@ -309,8 +340,8 @@ $(printf '%s\n' "$extra" | sed 's/^/      /')"
             fi
             if git -C "$P" cat-file -e "$base:$f" 2>/dev/null; then
                 bs_blob="$(git -C "$P" rev-parse "$base:$f")"
-                gone="$(git -C "$P" diff -U0 -w --ignore-blank-lines "$bs_blob" "$b_blob" | awk '/^@@/{h=1;next} h && /^-/' | sed 's/^-[[:space:]]*//' |
-                    awk 'length($0) >= 4' | head -200 || true)"
+                gone="$(git -C "$P" diff -U0 -w --ignore-blank-lines "$bs_blob" "$b_blob" | awk '/^@@/{h=1;next} h && /^-/' | sed 's/^-[[:space:]]*//' \
+                    | awk 'length($0) >= 4' | head -200 || true)"
                 while IFS= read -r l; do
                     [ -n "$l" ] || continue
                     if git -C "$P" cat-file blob "$m_blob" | sed "s/^[[:space:]]*//" | grep -qxF -- "$l"; then
@@ -327,9 +358,9 @@ $(printf '%s\n' "$extra" | sed 's/^/      /')"
     fi
 fi
 if [ -z "$merged_by" ]; then
-    prs="$(gh pr list -R "$gh_repo" --head "$branch" --state merged --json number,headRefOid,url |
-        jq -r '.[] | "\(.headRefOid) \(.number) \(.url)"')" ||
-        refuse "gh pr list -R $gh_repo --head $branch --state merged failed"
+    prs="$(gh pr list -R "$gh_repo" --head "$branch" --state merged --json number,headRefOid,url \
+        | jq -r '.[] | "\(.headRefOid) \(.number) \(.url)"')" \
+        || refuse "gh pr list -R $gh_repo --head $branch --state merged failed"
     [ -n "$prs" ] || refuse "$branch is not merged: tip $tip is not in origin/$default and $gh_repo has no merged PR for it"
     # Accept a merged PR whose head is the local tip, or contains it: a PR
     # finished on GitHub (say a "Merge branch 'main' into ..." commit) leaves
@@ -341,9 +372,9 @@ if [ -z "$merged_by" ]; then
             merged_by="squash-merged PR #$num $purl, head == local tip $tip"
             break
         fi
-        if git -C "$P" fetch --quiet origin "refs/pull/$num/head" 2>/dev/null &&
-            git -C "$P" cat-file -e "$head^{commit}" 2>/dev/null &&
-            git -C "$P" merge-base --is-ancestor "$tip" "$head"; then
+        if git -C "$P" fetch --quiet origin "refs/pull/$num/head" 2>/dev/null \
+            && git -C "$P" cat-file -e "$head^{commit}" 2>/dev/null \
+            && git -C "$P" merge-base --is-ancestor "$tip" "$head"; then
             merged_by="local tip $tip is an ancestor of merged PR head $head (#$num $purl)"
             break
         fi
@@ -381,10 +412,10 @@ if [ "$detached" -eq 1 ]; then
 else
     now="$(git -C "$P" rev-parse --verify --quiet "refs/heads/$branch" || true)"
 fi
-[ "$now" = "$tip" ] ||
-    refuse "${branch:-HEAD} moved during closedown (was $tip); transcripts were relocated, worktree left in place"
-[ -z "$(git -C "$W" status --porcelain)" ] ||
-    refuse "$W became dirty during closedown; transcripts were relocated, worktree left in place"
+[ "$now" = "$tip" ] \
+    || refuse "${branch:-HEAD} moved during closedown (was $tip); transcripts were relocated, worktree left in place"
+[ -z "$(git -C "$W" status --porcelain)" ] \
+    || refuse "$W became dirty during closedown; transcripts were relocated, worktree left in place"
 
 removed_by=""
 if out="$(wt -C "$P" remove "$rm_arg" $wtflag -y --foreground 2>&1)"; then
@@ -406,7 +437,9 @@ else
     fi
 fi
 
-[ ! -e "$W" ] || { echo "$me: FAILED: $W still exists after $removed_by" >&2; exit 1; }
+[ ! -e "$W" ] || {
+    echo "$me: FAILED: $W still exists after $removed_by" >&2; exit 1
+}
 if [ "$delb" -eq 1 ] && git -C "$P" rev-parse --verify --quiet "refs/heads/$branch" >/dev/null; then
     git -C "$P" branch -D "$branch" >/dev/null
 fi

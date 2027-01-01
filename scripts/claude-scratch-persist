@@ -52,7 +52,9 @@ cwd="$(field cwd)"
 [ -n "$cwd" ] || cwd="${CLAUDE_PROJECT_DIR:-$PWD}"
 
 case "$session" in
-    '' | */* | . | ..) log "skip: no usable session_id"; exit 0 ;;
+    '' | */* | . | ..)
+        log "skip: no usable session_id"; exit 0
+        ;;
 esac
 
 # Project slug as Claude Code derives it: every non-alphanumeric of the cwd becomes '-'.
@@ -71,7 +73,9 @@ fi
 dur_session="$root/$slug/$session"
 dur_pad="$dur_session/scratchpad"
 
-mkdir -p "$dur_pad" 2>/dev/null || { log "error: cannot create $dur_pad"; exit 0; }
+mkdir -p "$dur_pad" 2>/dev/null || {
+    log "error: cannot create $dur_pad"; exit 0
+}
 
 copy_tree() { # copy_tree <src-dir> <dst-dir>
     if command -v rsync >/dev/null 2>&1; then
