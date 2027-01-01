@@ -1,4 +1,7 @@
-import struct, sys, os
+import os
+import struct
+import sys
+
 
 def rd(f, off, n):
     f.seek(off); return f.read(n)

@@ -1,0 +1,18 @@
+# Native git config hooks for this repo (git >= 2.54: hook.<name>.command/.event).
+#
+# Committed. Applied to a checkout by an `include.path` entry in .git/config,
+# which `just install` adds (idempotent, prints what it did). Nothing here
+# leaves the repo. Config hooks run IN ADDITION to the hooks directory that
+# core.hooksPath resolves to (the global ~/.config/git/hooks), configured hooks
+# first and the directory hook last, so no shim is needed for global hooks.
+#
+# Hook -> recipe mapping is one to one: event `pre-commit` runs `just git-pre-commit`.
+# The command is a no-op when the current tree has no such recipe (older branches,
+# other worktrees), so enabling the include never breaks a branch that lacks it.
+#
+#   opt out locally:  git config --local hook.just-git-pre-commit.enabled false
+#   bypass once:      git commit --no-verify   (say why)
+
+[hook "just-git-pre-commit"]
+	event = pre-commit
+	command = "if ! command -v just >/dev/null 2>&1; then [ -f Justfile ] && echo 'pre-commit: just not found, lint autofix skipped' >&2; exit 0; fi; if echo \" $(just --summary 2>/dev/null) \" | grep -q ' git-pre-commit '; then exec just git-pre-commit; fi; exit 0"

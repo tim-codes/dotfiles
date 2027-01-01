@@ -5,7 +5,6 @@ Usage: python3 -I tests/test_claude_agent_model_guard.py
 import json
 import os
 import subprocess
-import sys
 import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "claude-agent-model-guard")
