@@ -328,6 +328,7 @@
       "mcp__squad__heavy_slot",
       "mcp__squad__land",
       "WebSearch",
+      "WebFetch",
       "mcp__plugin_linear_linear__save_comment",
       "mcp__plugin_linear_linear__save_issue",
       "mcp__plugin_linear_linear__save_issue_label",

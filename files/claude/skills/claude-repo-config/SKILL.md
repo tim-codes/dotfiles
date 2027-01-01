@@ -20,12 +20,12 @@ through `claude-sync` (see the `claude-workstation-setup` skill).
 
 **Global read-only allow set.** `git status/diff/log/branch/show/worktree
 list`, `gh pr view/list/checks/diff`, `gh run view/list`, `just --list`,
-`WebSearch` and `mcp__ide__getDiagnostics`. One mutating command is granted
+`WebSearch`, `WebFetch` and `mcp__ide__getDiagnostics`. One mutating command is granted
 because it is safe by construction rather than read-only: `worktree-closedown`
 (dotfiles `scripts/worktree-closedown`), which deletes a worktree and its local
 branch only after proving the tree clean, the branch merged and the transcripts
-relocated, refuses otherwise, and never touches a remote. There are no explicit `WebFetch`
-allows, by policy: auto mode decides. The local `squad` broker CLI (same-uid Unix-socket IPC to the
+relocated, refuses otherwise, and never touches a remote. `WebFetch` is allowed whole in the
+global set, so there are no per-domain `WebFetch` allows. The local `squad` broker CLI (same-uid Unix-socket IPC to the
 broker, no network or credentials) is granted subcommand by subcommand, and only
 read-only ones: `squad doctor` and `squad debug report`. The squad session tools are
 granted as the `squad` MCP server's own tools, `mcp__squad__register/set/ack/
@@ -205,7 +205,7 @@ the primary checkout):
    - entries the global or committed set already covers
    - shell fragments, heredoc commit messages and one-off absolute paths
    - dead plugin grants (`mcp__plugin_Notion_notion__*`, `mcp__plugin_vercel_*`)
-   - `WebFetch(domain:...)` allows (no explicit WebFetch allows by policy: auto mode decides)
+   - `WebFetch(domain:...)` allows (redundant: `WebFetch` is allowed whole in the global set)
 
    It keeps `deny`, `additionalDirectories` and other keys. An emptied file
    becomes `{}`.
